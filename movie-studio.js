@@ -209,7 +209,7 @@ Do NOT make the video prompt a still-image description, montage, slideshow or li
       for(let i=0;i<frames.length;i++){
         if(frames[i].videoUrl)continue;
         setStatus("Submitting real moving video scene "+(i+1)+" of "+frames.length+"...");
-        const request=await post("/video",{prompt:String(frames[i].prompt||frames[i].title).slice(0,5000),seconds:6,firstFrame:frames[i].image});
+        const request=await post("/video",{prompt:String(frames[i].prompt||frames[i].title).slice(0,5000),seconds:5});
         if(!request.videoId)throw new Error("Video provider did not return a task ID for scene "+(i+1)+".");
         await waitForVideo(request.videoId,i+1);
       }
