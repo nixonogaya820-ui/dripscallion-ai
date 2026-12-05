@@ -1,14 +1,14 @@
 # DRIPSCALLION Self-Hosted Video Runner
 
-This is the GPU inference service used by the DRIPSCALLION Movie Studio. It accepts a scene motion prompt plus a reference frame, runs a real image-to-video model, and serves the resulting MP4 temporarily.
+This is the GPU inference service used by the DRIPSCALLION Movie Studio. It accepts a scene motion prompt only, runs a real text-to-video model, and serves the resulting MP4 temporarily. Scene reference images are not sent to the video model.
 
 It does not use Agnes, a paid video API, a hosted inference API, or permanent video storage.
 
 ## Model choice
 
-Initial backend: **Wan2.1 I2V-14B (480p)** from the official Wan2.1 project. The official project documents image-to-video inference, the `i2v-14B` task, and Apache-2.0 model licensing. See:
-- https://github.com/Wan-Video/Wan2.1
-- https://github.com/Wan-Video/Wan2.1/blob/main/LICENSE.txt
+Selected backend: **Wan2.2 TT2V-5B in text-to-video mode** from the official Wan2.2 project. Although the checkpoint supports both text-to-video and image-to-video, this runner deliberately never supplies an image, so it runs text-to-video only. The official README documents 720p at 24 fps and a 24 GB GPU example with offloading. Wan2.2 is Apache-2.0 licensed. See:
+- https://github.com/Wan-Video/Wan2.2
+- https://github.com/Wan-Video/Wan2.2/blob/main/LICENSE.txt
 
 This is a large model. It needs a compatible NVIDIA CUDA GPU, substantial GPU memory, and disk space for model weights. The Lenovo diagnostic we ran (Intel UHD 600, 8 GB system RAM, 1 GB reported graphics memory) is not a suitable inference host. Do not install or download this model on that laptop. A separate GPU machine controlled by the project owner is required. The model is not downloaded automatically by this runner.
 
@@ -19,18 +19,18 @@ Use a Linux machine with a working NVIDIA driver and CUDA-enabled PyTorch. Confi
 Clone the official Wan repository and install its dependencies following its current official instructions:
 
 ```bash
-git clone https://github.com/Wan-Video/Wan2.1.git
-cd Wan2.1
+git clone https://github.com/Wan-Video/Wan2.2.git
+cd Wan2.2
 # Follow the official INSTALL.md for the matching CUDA/PyTorch setup.
 pip install -r requirements.txt
 cd ..
 ```
 
-Download the official 480p I2V checkpoint on that GPU machine only:
+Download the official TI2V-5B checkpoint on that GPU machine only:
 
 ```bash
 pip install "huggingface_hub[cli]"
-huggingface-cli download Wan-AI/Wan2.1-I2V-14B-480P --local-dir ./models/Wan2.1-I2V-14B-480P
+huggingface-cli download Wan-AI/Wan2.2-TI2V-5B --local-dir ./models/Wan2.2-TI2V-5B
 ```
 
 Model weights are large. Check available disk and GPU memory before downloading. This command is intentionally not run by the app or setup script.
@@ -76,7 +76,7 @@ No paid provider fallback exists. If the runner is offline or not configured, Mo
 ## API contract
 
 - `GET /health` — runner/model/GPU readiness.
-- `POST /v1/video/jobs` — accepts `prompt`, `seconds`, `width`, `height`, and `first_frame` (base64 data URL); returns a queued job ID.
+- `POST /v1/video/jobs` — accepts `prompt` and `seconds`; it does not accept or use a reference image. returns a queued job ID.
 - `GET /v1/video/jobs/{job_id}` — authenticated status check; returns a temporary file URL when complete.
 - `GET /v1/video/jobs/{job_id}/file?token=...` — unguessable temporary download URL for the completed MP4; CORS is enabled for the configured app origin.
 - `DELETE /v1/video/jobs/{job_id}` — authenticated cleanup after download.
@@ -85,7 +85,7 @@ The runner serializes generation to one job by default, stores input/output only
 
 ## Important current limitations
 
-- This is a real Wan image-to-video inference adapter, not a slideshow exporter.
+- This is a real Wan text-to-video inference adapter, not a slideshow exporter. Scene reference images are only visual planning aids in the Movie Studio and are not used as video input.
 - It generates one short clip per scene. It does not yet produce a complete feature-length movie in one job.
 - Dialogue, voices, music and sound effects are not synthesized by this video model runner; the Movie Director's audio cues remain production instructions until a separate local audio pipeline is integrated.
 - Character identity consistency is guided by reference frames and prompts, not guaranteed.
