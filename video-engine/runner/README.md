@@ -6,7 +6,7 @@ It does not use Agnes, a paid video API, a hosted inference API, or permanent vi
 
 ## Model choice
 
-Selected backend: **Wan2.2 TT2V-5B in text-to-video mode** from the official Wan2.2 project. Although the checkpoint supports both text-to-video and image-to-video, this runner deliberately never supplies an image, so it runs text-to-video only. The official README documents 720p at 24 fps and a 24 GB GPU example with offloading. Wan2.2 is Apache-2.0 licensed. See:
+Selected backend: **Wan2.2 TI2V-5B in text-to-video mode** from the official Wan2.2 project. Although the checkpoint supports both text-to-video and image-to-video, this runner deliberately never supplies an image, so it runs text-to-video only. The official README documents 720p at 24 fps and a 24 GB GPU example with offloading. Wan2.2 is Apache-2.0 licensed. See:
 - https://github.com/Wan-Video/Wan2.2
 - https://github.com/Wan-Video/Wan2.2/blob/main/LICENSE.txt
 
@@ -85,8 +85,8 @@ The runner serializes generation to one job by default, stores input/output only
 
 ## Important current limitations
 
-- This is a real Wan text-to-video inference adapter, not a slideshow exporter. Scene reference images are only visual planning aids in the Movie Studio and are not used as video input.
+- This is a real Wan text-to-video inference adapter, not a slideshow exporter. Scene reference images remain visual planning aids in the Movie Studio only; the video model receives only the text scene prompt.
 - It generates one short clip per scene. It does not yet produce a complete feature-length movie in one job.
 - Dialogue, voices, music and sound effects are not synthesized by this video model runner; the Movie Director's audio cues remain production instructions until a separate local audio pipeline is integrated.
-- Character identity consistency is guided by reference frames and prompts, not guaranteed.
+- Because video is generated from text alone, character identity consistency between separate scene clips is not guaranteed. Character descriptions should be repeated consistently in each scene prompt.
 - Generation speed and quality depend on the actual GPU. The service has not been run or benchmarked on a GPU host as part of this repository change.
