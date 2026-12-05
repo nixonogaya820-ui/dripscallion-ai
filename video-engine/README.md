@@ -12,10 +12,10 @@ This folder defines the first self-hosted video-generation path for DRIPSCALLION
 
 ## Selected first video backend
 
-The first real image-to-video backend is **Wan2.1 I2V-14B at 480p**, using the official `i2v-14B` inference task. The upstream project documents I2V-14B checkpoints and CLI inference, and its repository states that the model family is Apache-2.0 licensed. Check the exact upstream license and checkpoint instructions before each model update.
+The first real text-to-video backend is **Wan2.2 TI2V-5B text-to-video at 480p**, using the official `i2v-14B` inference task. The upstream project documents I2V-14B checkpoints and CLI inference, and its repository states that the model family is Apache-2.0 licensed. Check the exact upstream license and checkpoint instructions before each model update.
 
 Official upstream:
-- https://github.com/Wan-Video/Wan2.1
+- https://github.com/Wan-Video/Wan2.2
 
 This is a large model and requires a compatible NVIDIA CUDA GPU with substantial VRAM and disk for the checkpoint. The Lenovo diagnostic (Intel UHD 600, 8 GB system RAM and 1 GB reported graphics memory) is not a suitable inference host. The model must not be downloaded to that laptop. The separate runner implementation and setup are in [runner/README.md](runner/README.md).
 
@@ -31,7 +31,7 @@ The runner must be self-hosted on hardware controlled by the project owner. No h
 
 ## Hardware reality / development gate
 
-The current known laptop configuration (Intel Celeron N4100, 8 GB system RAM, Intel UHD 600 and 1 GB reported graphics memory) is not sufficient to run the selected Wan2.1 I2V-14B GPU workflow. System RAM is not the same as GPU VRAM. Cloudflare Workers also cannot execute this model's GPU inference.
+The current known laptop configuration (Intel Celeron N4100, 8 GB system RAM, Intel UHD 600 and 1 GB reported graphics memory) is not sufficient to run the selected Wan2.2 TI2V-5B text-to-video GPU workflow. System RAM is not the same as GPU VRAM. Cloudflare Workers also cannot execute this model's GPU inference.
 
 Therefore:
 - Build and validate the application-side adapter and job protocol first.
@@ -54,9 +54,9 @@ The Cloudflare Worker must require an explicitly configured owner-controlled run
 ## Remaining implementation stages
 
 1. Provision an owner-controlled GPU host with sufficient CUDA GPU memory.
-2. Install Wan2.1 and the runner using [runner/README.md](runner/README.md).
+2. Install Wan2.2 and the runner using [runner/README.md](runner/README.md).
 3. Configure Worker secrets `VIDEO_ENGINE_URL` and `VIDEO_ENGINE_TOKEN`.
-4. Run a real short 480p image-to-video test and verify download plus cleanup.
+4. Run a real short 480p text-to-video test and verify download plus cleanup.
 
 
 ## Temporary output and downloads
