@@ -363,7 +363,7 @@ export default {
       }
       return jsonResponse({
         status: result.status || "processing",
-        url: result.url || null,
+        url: result.url || result.video_url || result.output_url || null,
         error: result.error || result.message || null,
         videoId
       }, 200, cors);
