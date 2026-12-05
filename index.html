@@ -225,5 +225,6 @@ async function startApp(){try{const{data,error}=await supabaseClient.auth.getSes
 startApp();
 if("serviceWorker"in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("/service-worker.js").then(()=>console.log("DRIPSCALLION AI service worker ready")).catch(e=>console.error("Service worker registration failed:",e)));
 </script>
+  <script src="/movie-studio.js" defer></script>
 </body>
 </html>
