@@ -325,7 +325,8 @@ export default {
           paidImageEditing: false,
           speechToText: true,
           textToSpeech: true,
-          videoGeneration: false,
+          videoGeneration: Boolean(env.AGNES_API_KEY),
+          videoProvider: env.AGNES_API_KEY ? "Agnes AI Video 2.5 Flash" : "setup_required",
           webSearch: false
         }
       }, 200, cors);
@@ -339,6 +340,33 @@ export default {
           "Content-Type": "text/plain; charset=utf-8"
         }
       });
+    }
+
+    // Real video status polling. The provider key remains server-side.
+    if (url.pathname === "/api/video/status" && request.method === "GET") {
+      if (!env.AGNES_API_KEY) {
+        return jsonResponse({ error: "Video provider is not configured. Add the AGNES_API_KEY Worker secret." }, 503, cors);
+      }
+      const videoId = url.searchParams.get("video_id");
+      if (!videoId || videoId.length > 300) {
+        return jsonResponse({ error: "A valid video_id is required." }, 400, cors);
+      }
+      const model = "agnes-video-2.5-flash";
+      const upstream = await fetch(
+        "https://apihub.agnes-ai.com/agnesapi?video_id=" +
+          encodeURIComponent(videoId) + "&model_name=" + model,
+        { headers: { "Authorization": "Bearer " + env.AGNES_API_KEY } }
+      );
+      const result = await upstream.json().catch(() => ({}));
+      if (!upstream.ok) {
+        return jsonResponse({ error: result?.message || result?.error || "Video status check failed." }, upstream.status, cors);
+      }
+      return jsonResponse({
+        status: result.status || "processing",
+        url: result.url || null,
+        error: result.error || result.message || null,
+        videoId
+      }, 200, cors);
     }
 
     if (!url.pathname.startsWith("/api/")) {
@@ -376,6 +404,55 @@ export default {
     }
 
     try {
+
+      // Real text-to-video / first-frame-to-video generation.
+      if (url.pathname === "/api/video") {
+        if (!env.AGNES_API_KEY) {
+          return jsonResponse({
+            error: "Video provider is not configured. An account owner must add the AGNES_API_KEY Worker secret in Cloudflare."
+          }, 503, cors);
+        }
+        const prompt = typeof body.prompt === "string" ? body.prompt.trim() : "";
+        if (!prompt) return jsonResponse({ error: "A scene video prompt is required." }, 400, cors);
+        if (prompt.length > 5000) return jsonResponse({ error: "Scene video prompt is too long." }, 413, cors);
+        const seconds = Math.min(12, Math.max(4, Number.parseInt(body.seconds, 10) || 5));
+        const firstFrame = body.firstFrame;
+        if (firstFrame && !isValidImageData(firstFrame)) {
+          return jsonResponse({ error: "The scene reference must be a JPEG, PNG or WebP image." }, 400, cors);
+        }
+        const videoRequest = {
+          model: "agnes-video-2.5-flash",
+          prompt,
+          mode: firstFrame ? "keyframe" : "text",
+          seconds: String(seconds),
+          size: "720P",
+          aspect_ratio: "16:9",
+          n: 1
+        };
+        if (firstFrame) videoRequest.first_frame = firstFrame;
+        const upstream = await fetch("https://apihub.agnes-ai.com/v1/videos", {
+          method: "POST",
+          headers: {
+            "Authorization": "Bearer " + env.AGNES_API_KEY,
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify(videoRequest)
+        });
+        const result = await upstream.json().catch(() => ({}));
+        if (!upstream.ok) {
+          return jsonResponse({
+            error: result?.message || result?.error || "The video provider rejected the generation request."
+          }, upstream.status, cors);
+        }
+        const videoId = result.video_id || result.id || result.task_id;
+        if (!videoId) return jsonResponse({ error: "The video provider did not return a video task ID." }, 502, cors);
+        return jsonResponse({
+          accepted: true,
+          videoId,
+          model: "agnes-video-2.5-flash",
+          status: result.status || "processing"
+        }, 202, cors);
+      }
 
       // 1. GENERAL AI CHAT
       if (url.pathname === "/api/chat") {
