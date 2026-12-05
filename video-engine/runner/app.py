@@ -189,7 +189,10 @@ def run_generation(job_id: str) -> None:
 
 def remove_job(job_id: str) -> bool:
     with jobs_lock:
-        job = jobs.pop(job_id, None)
+        job = jobs.get(job_id)
+        if not job or job.get("status") in {"queued", "processing"}:
+            return False
+        jobs.pop(job_id, None)
     if not job:
         return False
     for key in ("image_path", "output_path"):
@@ -218,6 +221,16 @@ def cleanup_expired_jobs() -> None:
 
 @app.on_event("startup")
 async def start_expiry_loop() -> None:
+    # Jobs are intentionally in-memory only. Remove abandoned temporary folders
+    # from a previous process before accepting new work.
+    cutoff = time.time() - JOB_TTL_SECONDS
+    for entry in TEMP_DIR.iterdir():
+        try:
+            if entry.is_dir() and entry.stat().st_mtime < cutoff:
+                shutil.rmtree(entry, ignore_errors=True)
+        except OSError:
+            pass
+
     async def loop() -> None:
         while True:
             cleanup_expired_jobs()
@@ -333,6 +346,10 @@ def download_job_file(job_id: str, request: Request, token: str = "") -> FileRes
 @app.delete("/v1/video/jobs/{job_id}")
 def delete_job(job_id: str, authorization: str | None = Header(default=None)) -> JSONResponse:
     require_auth(authorization)
+    with jobs_lock:
+        current = jobs.get(job_id)
+        if current and current.get("status") in {"queued", "processing"}:
+            raise HTTPException(status_code=409, detail="A running video job cannot be deleted.")
     if not remove_job(job_id):
         raise HTTPException(status_code=404, detail="Video job not found or already deleted.")
     return JSONResponse({"deleted": True, "job_id": job_id})
