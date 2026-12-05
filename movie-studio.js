@@ -33,7 +33,7 @@
   overlay.id = "dripsMovieOverlay";
   overlay.innerHTML = `
     <section class="dm-panel" role="dialog" aria-modal="true" aria-label="DRIPSCALLION Movie Studio">
-      <div class="dm-head"><div><h2>🎬 DRIPSCALLION AI MOVIE STUDIO</h2><p>Story → screenplay → scene images → downloadable video draft.</p></div><button class="dm-close" id="dmClose" type="button">✕</button></div>
+      <div class="dm-head"><div><h2>🎬 DRIPSCALLION AI MOVIE STUDIO</h2><p>Story → screenplay → real moving video clips.</p></div><button class="dm-close" id="dmClose" type="button">✕</button></div>
       <div class="dm-grid">
         <div class="dm-field full"><label for="dmIdea">MOVIE IDEA / STORY</label><textarea id="dmIdea" placeholder="Describe the movie you want to create..."></textarea></div>
         <div class="dm-field"><label for="dmGenre">GENRE</label><select id="dmGenre"><option>Action adventure</option><option>Drama</option><option>Science fiction</option><option>Fantasy</option><option>Comedy</option><option>Thriller / mystery</option><option>Documentary</option></select></div>
@@ -49,16 +49,16 @@
       </div>
       <div class="dm-actions">
         <button class="dm-btn dm-primary" id="dmGenerate" type="button">1. Create screenplay</button>
-        <button class="dm-btn" id="dmFrames" type="button" disabled>2. Generate scene images</button>
-        <button class="dm-btn" id="dmVideo" type="button" disabled>3. Export video draft</button>
+        <button class="dm-btn" id="dmFrames" type="button" disabled>2. Prepare scene references</button>
+        <button class="dm-btn" id="dmVideo" type="button" disabled>3. Generate real video scenes</button>
         <button class="dm-btn" id="dmSave" type="button" disabled>Save project</button>
         <button class="dm-btn" id="dmDownload" type="button" disabled>Download screenplay</button>
       </div>
       <div class="dm-status" id="dmStatus" aria-live="polite"></div>
       <div class="dm-output" id="dmOutput">
         <h3>Screenplay & production blueprint</h3><div class="dm-result" id="dmResult"></div>
-        <h3 style="margin-top:16px">Scene frames</h3><div class="dm-scenes" id="dmScenes"></div>
-        <div class="dm-note">Important: this free-first build makes a screenplay, AI-generated still scene images and a silent WebM slideshow draft with gentle camera movement. It does not yet generate real moving actors, lip-sync or a full-length cinematic film. AI image requests use Cloudflare Workers AI and remain subject to its available quota and limits. Browser video export is local to this device.</div>
+        <h3 style="margin-top:16px">Scene references & generated video clips</h3><div class="dm-scenes" id="dmScenes"></div>
+        <div class="dm-note">Important: Scene reference images are NOT video. Real moving clips require a configured video provider API key and may have provider quotas or charges. This studio will not turn still images into a fake slideshow and call it a movie.</div>
       </div>
       <div style="margin-top:18px;border-top:1px solid #2b3450;padding-top:12px"><h3 style="font-size:13px">Saved projects on this device</h3><div class="dm-projects" id="dmProjects"></div></div>
     </section>`;
@@ -79,7 +79,7 @@
   }
   function renderFrames(){
     const box=$("dmScenes");box.innerHTML="";
-    frames.forEach((f,i)=>{const card=document.createElement("div");card.className="dm-scene";const img=document.createElement("img");img.src=f.image;img.alt=f.title||("Scene "+(i+1));const title=document.createElement("strong");title.textContent=(i+1)+". "+(f.title||"Scene");card.append(img,title);box.appendChild(card)})
+    frames.forEach((f,i)=>{const card=document.createElement("div");card.className="dm-scene";const title=document.createElement("strong");title.textContent=(i+1)+". "+(f.title||"Scene");card.append(title);if(f.videoUrl){const video=document.createElement("video");video.src=f.videoUrl;video.controls=true;video.playsInline=true;video.preload="metadata";video.style.cssText="display:block;width:100%;aspect-ratio:16/9;background:#000;border-radius:7px;margin-top:7px";const link=document.createElement("a");link.href=f.videoUrl;link.target="_blank";link.rel="noopener";link.textContent="Open / download video clip";link.style.cssText="display:block;color:#c5b8ff;font-size:11px;margin-top:7px";card.append(video,link)}else{const img=document.createElement("img");img.src=f.image;img.alt=f.title||("Scene "+(i+1));card.append(img)}box.appendChild(card)})
     $("dmVideo").disabled=!frames.length;
   }
   async function post(path,payload){
@@ -116,7 +116,7 @@ Do not claim video has been rendered. Give a complete ending, no placeholders.`;
       const data=await post("/chat",{message:prompt});latest=String(data.response||"").trim();if(!latest)throw new Error("AI haikurudisha screenplay.");
       latestTitle=(latest.match(/(?:MOVIE TITLE|TITLE)\s*[:：#* ]+([^\n]+)/i)||[])[1]?.replace(/[*#]/g,"").trim()||"DRIPSCALLION Movie";
       $("dmResult").textContent=latest;$("dmOutput").classList.add("show");$("dmFrames").disabled=false;$("dmSave").disabled=false;$("dmDownload").disabled=false;
-      setStatus("Screenplay imekamilika. Sasa unaweza kuunda picha za scenes.");
+      setStatus("Screenplay imekamilika. Hatua inayofuata ni kuandaa scene references kwa video generation.");
     }catch(e){setStatus("Hitilafu: "+e.message)}
     finally{busy=false;$("dmGenerate").disabled=false}
   });
@@ -124,7 +124,7 @@ Do not claim video has been rendered. Give a complete ending, no placeholders.`;
     if(!latest||busy)return;busy=true;$("dmFrames").disabled=true;$("dmVideo").disabled=true;frames=[];
     try{
       setStatus("AI inatengeneza scene prompts...");
-      const prompt=`From this screenplay, return ONLY valid JSON (no Markdown fences), an array of exactly 6 objects with keys "title" and "prompt". Each prompt must be one standalone cinematic still frame description, photorealistic, 16:9, detailed location/action/lighting/camera. Keep each named character's appearance and clothing consistent across all six images. Do not include text in images. SCREENPLAY:\n${latest.slice(0,14000)}`;
+      const prompt=`From this screenplay, return ONLY valid JSON (no Markdown fences), an array of exactly 6 objects with keys "title", "prompt", and "video_prompt". "prompt" is a photorealistic 16:9 reference-frame image description. "video_prompt" must describe a continuous 5-8 second moving live-action video event: specific character actions, body movement, interactions, environment motion, camera movement and cinematic timing. It must not describe a still picture or slideshow. Keep faces, wardrobe and character identities consistent. Do not include text in images or video. SCREENPLAY:\n${latest.slice(0,14000)}`;
       const plan=await post("/chat",{message:prompt});
       let raw=String(plan.response||"").trim().replace(/^\`\`\`(?:json)?/i,"").replace(/\`\`\`$/,"").trim();
       const parsed=JSON.parse(raw);if(!Array.isArray(parsed)||!parsed.length)throw new Error("Scene prompts hazikuja katika format sahihi.");
@@ -133,46 +133,48 @@ Do not claim video has been rendered. Give a complete ending, no placeholders.`;
         setStatus("Inatengeneza picha ya scene "+(i+1)+" kati ya "+scenes.length+"...");
         const img=await post("/image",{prompt:String(scenes[i].prompt||"").slice(0,2000),steps:4});
         if(!img.image)throw new Error("Picha ya scene "+(i+1)+" haikurudi.");
-        frames.push({title:String(scenes[i].title||("Scene "+(i+1))),image:img.image});
+        frames.push({title:String(scenes[i].title||("Scene "+(i+1))),prompt:String(scenes[i].video_prompt||scenes[i].prompt||""),image:img.image});
         renderFrames();
       }
-      setStatus("Picha "+frames.length+" za scenes zimetengenezwa. Unaweza ku-export video draft.");
+      setStatus("Scene reference "+frames.length+" zimeandaliwa. Bado si video. Bonyeza Generate real video scenes ili kuomba moving clips.");
       $("dmSave").disabled=false;
     }catch(e){setStatus("Scene generation imesimama: "+e.message+" Unaweza kujaribu tena; scenes zilizokamilika zimehifadhiwa kwenye ukurasa huu.");}
     finally{busy=false;$("dmFrames").disabled=!latest}
   });
+  async function getVideoStatus(videoId){
+    const response=await fetch(API+"/video/status?video_id="+encodeURIComponent(videoId),{cache:"no-store"});
+    const data=await response.json().catch(()=>({error:"Unreadable video status response."}));
+    if(!response.ok)throw new Error(data.error||("Video status failed ("+response.status+")."));
+    return data;
+  }
+  function wait(ms){return new Promise(resolve=>setTimeout(resolve,ms))}
+  async function waitForVideo(videoId,sceneNumber){
+    const deadline=Date.now()+15*60*1000;
+    while(Date.now()<deadline){
+      await wait(8000);
+      const data=await getVideoStatus(videoId);
+      const state=String(data.status||"processing").toLowerCase();
+      if(data.url){frames[sceneNumber-1].videoUrl=data.url;renderFrames();return data.url;}
+      if(["failed","error","cancelled","canceled"].includes(state))throw new Error("Video scene "+sceneNumber+" failed: "+(data.error||state));
+      setStatus("Video scene "+sceneNumber+": "+state+"...");
+    }
+    throw new Error("Video scene "+sceneNumber+" is taking too long. Check provider status later.");
+  }
   $("dmVideo").addEventListener("click",async()=>{
     if(!frames.length||busy)return;
-    if(!window.MediaRecorder||!HTMLCanvasElement.prototype.captureStream){setStatus("Browser hii haiungi mkono WebM export. Tumia Chrome au Edge ya kisasa.");return}
-    busy=true;$("dmVideo").disabled=true;
+    busy=true;$("dmVideo").disabled=true;$("dmFrames").disabled=true;
     try{
-      const canvas=document.createElement("canvas");canvas.width=1280;canvas.height=720;
-      const ctx=canvas.getContext("2d");const stream=canvas.captureStream(24);
-      const mime=["video/webm;codecs=vp9","video/webm;codecs=vp8","video/webm"].find(t=>MediaRecorder.isTypeSupported(t));
-      if(!mime)throw new Error("WebM recording haipatikani kwenye browser hii.");
-      const recorder=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:4500000});
-      const chunks=[];recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
-      const finished=new Promise((resolve,reject)=>{recorder.onstop=resolve;recorder.onerror=()=>reject(new Error("Video recording imeshindwa."))});
-      recorder.start(250);
       for(let i=0;i<frames.length;i++){
-        const img=new Image();img.src=frames[i].image;await new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=()=>reject(new Error("Scene image haifunguki."))});
-        const start=performance.now(),durationMs=5000;
-        while(performance.now()-start<durationMs){
-          const p=Math.min(1,(performance.now()-start)/durationMs),scale=1+0.045*p;
-          const iw=img.width,ih=img.height,base=Math.max(canvas.width/iw,canvas.height/ih),sw=canvas.width/(base*scale),sh=canvas.height/(base*scale);
-          const sx=(iw-sw)/2,sy=(ih-sh)/2;
-          ctx.fillStyle="#050713";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,sx,sy,sw,sh,0,0,canvas.width,canvas.height);
-          ctx.fillStyle="rgba(0,0,0,.42)";ctx.fillRect(0,canvas.height-74,canvas.width,74);
-          ctx.fillStyle="#fff";ctx.font="bold 25px Arial";ctx.fillText(frames[i].title||("Scene "+(i+1)),48,canvas.height-31);
-          await new Promise(r=>setTimeout(r,40));
-        }
+        if(frames[i].videoUrl)continue;
+        setStatus("Submitting real moving video scene "+(i+1)+" of "+frames.length+"...");
+        const request=await post("/video",{prompt:String(frames[i].prompt||frames[i].title).slice(0,5000),seconds:6,firstFrame:frames[i].image});
+        if(!request.videoId)throw new Error("Video provider did not return a task ID for scene "+(i+1)+".");
+        await waitForVideo(request.videoId,i+1);
       }
-      recorder.stop();await finished;stream.getTracks().forEach(t=>t.stop());
-      const blob=new Blob(chunks,{type:"video/webm"});if(!blob.size)throw new Error("Video file ilikuwa tupu.");
-      download(safeName(latestTitle)+"-video-draft.webm",blob);
-      setStatus("Video draft imetengenezwa na kupakuliwa. Ni slideshow ya scenes, bila dialogue/audio wala moving actors.");
-    }catch(e){setStatus("Video export imeshindwa: "+e.message)}
-    finally{busy=false;$("dmVideo").disabled=!frames.length}
+      const ready=frames.filter(f=>f.videoUrl).length;
+      setStatus(ready+" real video clip(s) are ready. Play them in the scene gallery; download each clip from its player.");
+    }catch(e){setStatus("Real video generation stopped: "+e.message+". No slideshow was exported. Check that the video provider secret and API access are configured.");}
+    finally{busy=false;$("dmVideo").disabled=!frames.length;$("dmFrames").disabled=!latest}
   });
   $("dmSave").addEventListener("click",()=>{
     if(!latest)return;const projects=readProjects();projects.unshift({id:Date.now(),title:latestTitle,createdAt:new Date().toISOString(),idea:$("dmIdea").value.trim(),content:latest,frames});
