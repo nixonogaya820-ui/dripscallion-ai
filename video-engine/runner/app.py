@@ -62,7 +62,7 @@ def require_auth(authorization: str | None) -> None:
 def wan_environment() -> tuple[bool, str | None]:
     script = WAN_REPO_DIR / "generate.py"
     if not script.is_file():
-        return False, "Wan2.1 repository is missing. Follow runner/README.md setup first."
+        return False, "Wan2.2 repository is missing. Follow runner/README.md setup first."
     if not WAN_MODEL_DIR.is_dir() or not any(WAN_MODEL_DIR.iterdir()):
         return False, "Wan2.2 text-to-video model checkpoint directory is missing or empty."
     try:
@@ -100,18 +100,13 @@ def run_generation(job_id: str) -> None:
                 jobs[job_id]["finished_at"] = time.time()
         return
 
-    # Wan samples 4n+1 frames. Its I2V checkpoint runs at 16 fps.
-    frame_count = max(65, int(seconds * 16))
-    frame_count = ((frame_count - 1) // 4) * 4 + 1
     command = [
         os.getenv("PYTHON_EXECUTABLE", "python"),
         str(WAN_REPO_DIR / "generate.py"),
         "--task", "ti2v-5B",
         "--size", WAN_SIZE,
         "--ckpt_dir", str(WAN_MODEL_DIR),
-        "--image", str(image_path),
         "--prompt", prompt,
-        "--frame_num", str(frame_count),
         "--convert_model_dtype",
         "--offload_model", "True",
         "--save_file", str(output_path),
@@ -151,6 +146,7 @@ def run_generation(job_id: str) -> None:
                 jobs[job_id]["error"] = str(exc)[-5000:]
                 jobs[job_id]["finished_at"] = time.time()
     finally:
+        pass
 
 
 def remove_job(job_id: str) -> bool:
@@ -263,7 +259,7 @@ def create_job(payload: VideoJobRequest, background: BackgroundTasks, authorizat
     with jobs_lock:
         jobs[job_id] = record
     background.add_task(run_generation, job_id)
-    return {"job_id": job_id, "status": "queued", "model": "Wan2.1-I2V-14B"}
+    return {"job_id": job_id, "status": "queued", "model": "Wan2.2-TI2V-5B (text-to-video)"}
 
 
 @app.get("/v1/video/jobs/{job_id}")
