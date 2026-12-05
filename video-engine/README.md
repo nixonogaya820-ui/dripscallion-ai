@@ -10,14 +10,14 @@ This folder defines the first self-hosted video-generation path for DRIPSCALLION
 - Keep screenplay, character bible, scene prompts, reference images, and generated clips in the existing Movie Studio workflow.
 - Keep model inference separate from the Cloudflare Worker. Cloudflare Workers are the app/API gateway, not the GPU that runs a large video diffusion model.
 
-## Initial model direction
+## Selected first video backend
 
-Evaluate the official Wan2.1 T2V-1.3B checkpoint first. Its upstream project publishes inference code and weights under Apache 2.0 and documents an 8.19 GB VRAM configuration for the 1.3B model. The upstream README reports a 5-second 480p generation taking about four minutes on an RTX 4090 in its stated setup.
+The first real image-to-video backend is **Wan2.1 I2V-14B at 480p**, using the official `i2v-14B` inference task. The upstream project documents I2V-14B checkpoints and CLI inference, and its repository states that the model family is Apache-2.0 licensed. Check the exact upstream license and checkpoint instructions before each model update.
 
 Official upstream:
 - https://github.com/Wan-Video/Wan2.1
 
-Before adopting any checkpoint, verify its exact license, model-card terms, hardware requirements, and current upstream instructions. Do not assume that every model variant has the same license or requirements.
+This is a large model and requires a compatible NVIDIA CUDA GPU with substantial VRAM and disk for the checkpoint. The Lenovo diagnostic (Intel UHD 600, 8 GB system RAM and 1 GB reported graphics memory) is not a suitable inference host. The model must not be downloaded to that laptop. The separate runner implementation and setup are in [runner/README.md](runner/README.md).
 
 ## Intended architecture
 
@@ -39,23 +39,24 @@ Therefore:
 - Do not download multi-gigabyte model weights to the user's laptop as a speculative step.
 - Do not introduce a paid cloud fallback.
 
-## Initial API contract
+## Implemented runner API contract
 
-The self-hosted runner should implement:
+The implementation in [runner/app.py](runner/app.py) provides:
 
-- `POST /v1/video/jobs`: accepts `prompt`, optional `first_frame`, `seconds`, `width`, `height`, and a deterministic `seed`; returns `job_id` and `status`.
-- `GET /v1/video/jobs/{job_id}`: returns `queued | processing | completed | failed`, progress when available, and a completed clip URL or controlled file identifier.
-- `DELETE /v1/video/jobs/{job_id}`: deletes the temporary job output after the owner downloads it; the runner should also enforce an automatic expiry policy for abandoned jobs.
-- `GET /health`: returns runner readiness, selected model, and whether the model is loaded.
+- `POST /v1/video/jobs`: accepts `prompt`, required `first_frame` data URL, and clip duration; returns `job_id` and `status`.
+- `GET /v1/video/jobs/{job_id}`: authenticated status check and temporary clip URL.
+- `GET /v1/video/jobs/{job_id}/file?token=...`: short-lived, unguessable download URL for the MP4.
+- `DELETE /v1/video/jobs/{job_id}`: authenticated cleanup after download.
+- `GET /health`: reports CUDA, GPU, model path and runner readiness.
 
 The Cloudflare Worker must require an explicitly configured owner-controlled runner URL before forwarding jobs. If it is missing, return a clear setup-required response without sending any generation request.
 
-## Next implementation stages
+## Remaining implementation stages
 
-1. Add a Worker adapter for the self-hosted runner, with no Agnes code path and no paid-provider fallback.
-2. Add the local runner implementation and pinned environment/dependency instructions.
-3. Add job polling, error handling, and clip playback in Movie Studio.
-4. Test with one short 480p scene before attempting multi-scene films.
+1. Provision an owner-controlled GPU host with sufficient CUDA GPU memory.
+2. Install Wan2.1 and the runner using [runner/README.md](runner/README.md).
+3. Configure Worker secrets `VIDEO_ENGINE_URL` and `VIDEO_ENGINE_TOKEN`.
+4. Run a real short 480p image-to-video test and verify download plus cleanup.
 
 
 ## Temporary output and downloads
