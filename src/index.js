@@ -286,7 +286,7 @@ export default {
         originIsAllowed
           ? (requestOrigin || url.origin)
           : "null",
-      "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+      "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
       "Access-Control-Allow-Headers":
         "Content-Type, Authorization",
       "Access-Control-Max-Age": "86400",
@@ -343,6 +343,30 @@ export default {
     }
 
     // Self-hosted DRIPSCALLION video engine. No external paid video API fallback.
+    if (url.pathname === "/api/video/status" && request.method === "DELETE") {
+      if (!env.VIDEO_ENGINE_URL) {
+        return jsonResponse({ error: "The self-hosted video engine is not connected." }, 503, cors);
+      }
+      const videoId = url.searchParams.get("video_id");
+      if (!videoId || videoId.length > 300 || !/^[a-zA-Z0-9._-]+$/.test(videoId)) {
+        return jsonResponse({ error: "A valid video job ID is required." }, 400, cors);
+      }
+      try {
+        const base = new URL(env.VIDEO_ENGINE_URL);
+        if (base.protocol !== "https:") throw new Error("The configured video engine URL must use HTTPS.");
+        const headers = {};
+        if (env.VIDEO_ENGINE_TOKEN) headers.Authorization = "Bearer " + env.VIDEO_ENGINE_TOKEN;
+        const upstream = await fetch(new URL("/v1/video/jobs/" + encodeURIComponent(videoId), base), { method: "DELETE", headers });
+        if (!upstream.ok && upstream.status !== 204) {
+          const result = await upstream.json().catch(() => ({}));
+          return jsonResponse({ error: result.error || result.message || "Temporary video cleanup failed." }, upstream.status, cors);
+        }
+        return jsonResponse({ deleted: true, videoId }, 200, cors);
+      } catch (error) {
+        return jsonResponse({ error: error.message || "Could not request temporary video cleanup." }, 502, cors);
+      }
+    }
+
     if (url.pathname === "/api/video/status" && request.method === "GET") {
       if (!env.VIDEO_ENGINE_URL) {
         return jsonResponse({ error: "DRIPSCALLION's self-hosted video engine is not connected yet. No video request was sent." }, 503, cors);
