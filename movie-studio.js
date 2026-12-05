@@ -24,6 +24,8 @@
   .dm-scene{background:#090f20;border:1px solid #303957;border-radius:11px;padding:8px;min-width:0}
   .dm-scene img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:7px;background:#151b2e}
   .dm-scene strong{display:block;font-size:10px;margin-top:7px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .dm-clip-download{display:block;width:100%;margin-top:8px;padding:8px;border:1px solid #7665cf;border-radius:8px;background:#272044;color:#fff;font-size:11px;font-weight:700;cursor:pointer}
+  .dm-clip-download:disabled{opacity:.5;cursor:wait}
   .dm-projects{display:flex;gap:7px;flex-wrap:wrap;margin-top:10px}
   .dm-projects button{font-size:10px;padding:7px 9px;border:1px solid #343d5c;border-radius:8px;background:#171e34;color:#e8eaff}
   @media(max-width:650px){.dm-grid{grid-template-columns:1fr}.dm-field.full{grid-column:auto}.dm-panel{height:96dvh}}
@@ -79,7 +81,7 @@
   }
   function renderFrames(){
     const box=$("dmScenes");box.innerHTML="";
-    frames.forEach((f,i)=>{const card=document.createElement("div");card.className="dm-scene";const title=document.createElement("strong");title.textContent=(i+1)+". "+(f.title||"Scene");card.append(title);if(f.videoUrl){const video=document.createElement("video");video.src=f.videoUrl;video.controls=true;video.playsInline=true;video.preload="metadata";video.style.cssText="display:block;width:100%;aspect-ratio:16/9;background:#000;border-radius:7px;margin-top:7px";const link=document.createElement("a");link.href=f.videoUrl;link.target="_blank";link.rel="noopener";link.textContent="Open / download video clip";link.style.cssText="display:block;color:#c5b8ff;font-size:11px;margin-top:7px";card.append(video,link)}else{const img=document.createElement("img");img.src=f.image;img.alt=f.title||("Scene "+(i+1));card.append(img)}box.appendChild(card)})
+    frames.forEach((f,i)=>{const card=document.createElement("div");card.className="dm-scene";const title=document.createElement("strong");title.textContent=(i+1)+". "+(f.title||"Scene");card.append(title);if(f.videoUrl){const video=document.createElement("video");video.src=f.videoUrl;video.controls=true;video.playsInline=true;video.preload="metadata";video.style.cssText="display:block;width:100%;aspect-ratio:16/9;background:#000;border-radius:7px;margin-top:7px";const downloadButton=document.createElement("button");downloadButton.type="button";downloadButton.className="dm-clip-download";downloadButton.textContent="Download video clip";downloadButton.addEventListener("click",()=>downloadVideoClip(f,downloadButton));card.append(video,downloadButton)}else{const img=document.createElement("img");img.src=f.image;img.alt=f.title||("Scene "+(i+1));card.append(img)}box.appendChild(card)})
     $("dmVideo").disabled=!frames.length;
   }
   async function post(path,payload){
@@ -141,6 +143,27 @@ Do not claim video has been rendered. Give a complete ending, no placeholders.`;
     }catch(e){setStatus("Scene generation imesimama: "+e.message+" Unaweza kujaribu tena; scenes zilizokamilika zimehifadhiwa kwenye ukurasa huu.");}
     finally{busy=false;$("dmFrames").disabled=!latest}
   });
+  async function downloadVideoClip(frame,button){
+    if(!frame?.videoUrl||button.disabled)return;
+    button.disabled=true;button.textContent="Preparing download...";
+    try{
+      const response=await fetch(frame.videoUrl,{mode:"cors",cache:"no-store"});
+      if(!response.ok)throw new Error("Video file could not be downloaded ("+response.status+").");
+      const blob=await response.blob();
+      if(!blob.size)throw new Error("The video file is empty.");
+      const filename=safeName(latestTitle)+"-"+safeName(frame.title||"scene")+".mp4";
+      download(filename,blob);
+      if(frame.videoId){
+        try{
+          const cleanup=await fetch(API+"/video/status?video_id="+encodeURIComponent(frame.videoId),{method:"DELETE",cache:"no-store"});
+          if(!cleanup.ok)setStatus("Video imepakuliwa. Temporary cleanup haikukamilika; engine inaweza kuondoa file kwa expiry policy.");
+          else setStatus("Video imepakuliwa. Temporary job cleanup imeombwa.");
+        }catch{setStatus("Video imepakuliwa. Temporary cleanup haikufikiwa; engine itahitaji expiry policy.")}
+      }else setStatus("Video clip imeandaliwa kwa download.");
+    }catch(error){
+      setStatus("Download imeshindikana: "+error.message+". Hakikisha video engine inaruhusu browser kupakua file (CORS).");
+    }finally{button.disabled=false;button.textContent="Download video clip"}
+  }
   async function getVideoStatus(videoId){
     const response=await fetch(API+"/video/status?video_id="+encodeURIComponent(videoId),{cache:"no-store"});
     const data=await response.json().catch(()=>({error:"Unreadable video status response."}));
@@ -154,7 +177,7 @@ Do not claim video has been rendered. Give a complete ending, no placeholders.`;
       await wait(8000);
       const data=await getVideoStatus(videoId);
       const state=String(data.status||"processing").toLowerCase();
-      if(data.url){frames[sceneNumber-1].videoUrl=data.url;renderFrames();return data.url;}
+      if(data.url){frames[sceneNumber-1].videoUrl=data.url;frames[sceneNumber-1].videoId=videoId;renderFrames();return data.url;}
       if(["failed","error","cancelled","canceled"].includes(state))throw new Error("Video scene "+sceneNumber+" failed: "+(data.error||state));
       setStatus("Video scene "+sceneNumber+": "+state+"...");
     }
@@ -184,7 +207,7 @@ Do not claim video has been rendered. Give a complete ending, no placeholders.`;
     finally{busy=false;$("dmVideo").disabled=!frames.length;$("dmFrames").disabled=!latest}
   });
   $("dmSave").addEventListener("click",()=>{
-    if(!latest)return;const projects=readProjects();projects.unshift({id:Date.now(),title:latestTitle,createdAt:new Date().toISOString(),idea:$("dmIdea").value.trim(),content:latest,frames});
+    if(!latest)return;const projects=readProjects();const projectFrames=frames.map(({videoUrl,videoId,...frame})=>frame);projects.unshift({id:Date.now(),title:latestTitle,createdAt:new Date().toISOString(),idea:$("dmIdea").value.trim(),content:latest,frames:projectFrames});
     try{localStorage.setItem(STORE_KEY,JSON.stringify(projects.slice(0,12)));setStatus("Project imehifadhiwa kwenye browser hii.");renderProjects()}
     catch{setStatus("Hifadhi imeshindikana. Screenplay bado unaweza kuipakua. Picha nyingi zinaweza kutumia nafasi kubwa ya kifaa.")}
   });
