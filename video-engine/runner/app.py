@@ -1,8 +1,6 @@
 from __future__ import annotations
 
 import asyncio
-import base64
-import binascii
 import os
 import secrets
 import shutil
@@ -17,21 +15,18 @@ from fastapi import BackgroundTasks, FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
-from PIL import Image
-import io
 
 APP_NAME = "DRIPSCALLION Video Runner"
-WAN_REPO_DIR = Path(os.getenv("WAN_REPO_DIR", "./Wan2.1")).resolve()
-WAN_MODEL_DIR = Path(os.getenv("WAN_MODEL_DIR", "./models/Wan2.1-I2V-14B-480P")).resolve()
+WAN_REPO_DIR = Path(os.getenv("WAN_REPO_DIR", "./Wan2.2")).resolve()
+WAN_MODEL_DIR = Path(os.getenv("WAN_MODEL_DIR", "./models/Wan2.2-TI2V-5B")).resolve()
 TEMP_DIR = Path(os.getenv("VIDEO_TEMP_DIR", "./runtime-temp")).resolve()
 PUBLIC_BASE_URL = os.getenv("PUBLIC_BASE_URL", "").rstrip("/")
 RUNNER_TOKEN = os.getenv("VIDEO_ENGINE_TOKEN", "")
-MAX_IMAGE_BYTES = int(os.getenv("MAX_IMAGE_BYTES", str(8 * 1024 * 1024)))
 MAX_JOBS = int(os.getenv("MAX_QUEUED_JOBS", "1"))
 JOB_TTL_SECONDS = int(os.getenv("JOB_TTL_SECONDS", "1800"))
 GENERATION_TIMEOUT_SECONDS = int(os.getenv("GENERATION_TIMEOUT_SECONDS", "2400"))
 WAN_SAMPLE_STEPS = int(os.getenv("WAN_SAMPLE_STEPS", "40"))
-WAN_SIZE = os.getenv("WAN_SIZE", "832*480")
+WAN_SIZE = os.getenv("WAN_SIZE", "1280*704")
 WAN_T5_CPU = os.getenv("WAN_T5_CPU", "true").lower() == "true"
 
 TEMP_DIR.mkdir(parents=True, exist_ok=True)
@@ -54,7 +49,6 @@ class VideoJobRequest(BaseModel):
     seconds: int = Field(default=5, ge=4, le=12)
     width: int = Field(default=832, ge=256, le=1280)
     height: int = Field(default=480, ge=256, le=720)
-    first_frame: str = Field(min_length=30)
 
 
 def require_auth(authorization: str | None) -> None:
@@ -65,35 +59,12 @@ def require_auth(authorization: str | None) -> None:
         raise HTTPException(status_code=401, detail="Unauthorized.")
 
 
-def decode_first_frame(data_url: str, destination: Path) -> None:
-    if not data_url.startswith("data:image/") or ";base64," not in data_url:
-        raise HTTPException(status_code=400, detail="first_frame must be a base64 image data URL.")
-    header, encoded = data_url.split(",", 1)
-    if not any(kind in header.lower() for kind in ("image/jpeg", "image/jpg", "image/png", "image/webp")):
-        raise HTTPException(status_code=400, detail="Only JPEG, PNG and WebP reference frames are supported.")
-    if len(encoded) > ((MAX_IMAGE_BYTES + 2) // 3) * 4 + 8:
-        raise HTTPException(status_code=413, detail="Reference image is too large.")
-    try:
-        raw = base64.b64decode(encoded, validate=True)
-    except (binascii.Error, ValueError):
-        raise HTTPException(status_code=400, detail="Invalid base64 reference image.")
-    if not raw or len(raw) > MAX_IMAGE_BYTES:
-        raise HTTPException(status_code=413, detail="Reference image is empty or too large.")
-    try:
-        with Image.open(io.BytesIO(raw)) as im:
-            im.verify()
-        with Image.open(io.BytesIO(raw)) as im:
-            im.convert("RGB").save(destination, format="JPEG", quality=94)
-    except Exception:
-        raise HTTPException(status_code=400, detail="Reference image could not be decoded.")
-
-
 def wan_environment() -> tuple[bool, str | None]:
     script = WAN_REPO_DIR / "generate.py"
     if not script.is_file():
         return False, "Wan2.1 repository is missing. Follow runner/README.md setup first."
     if not WAN_MODEL_DIR.is_dir() or not any(WAN_MODEL_DIR.iterdir()):
-        return False, "Wan image-to-video model checkpoint directory is missing or empty."
+        return False, "Wan2.2 text-to-video model checkpoint directory is missing or empty."
     try:
         import torch
         if not torch.cuda.is_available():
@@ -116,7 +87,6 @@ def run_generation(job_id: str) -> None:
             return
         job["status"] = "processing"
         job["started_at"] = time.time()
-        image_path = Path(job["image_path"])
         output_path = Path(job["output_path"])
         prompt = job["prompt"]
         seconds = job["seconds"]
@@ -136,13 +106,13 @@ def run_generation(job_id: str) -> None:
     command = [
         os.getenv("PYTHON_EXECUTABLE", "python"),
         str(WAN_REPO_DIR / "generate.py"),
-        "--task", "i2v-14B",
+        "--task", "ti2v-5B",
         "--size", WAN_SIZE,
         "--ckpt_dir", str(WAN_MODEL_DIR),
         "--image", str(image_path),
         "--prompt", prompt,
         "--frame_num", str(frame_count),
-        "--sample_steps", str(WAN_SAMPLE_STEPS),
+        "--convert_model_dtype",
         "--offload_model", "True",
         "--save_file", str(output_path),
     ]
@@ -167,7 +137,7 @@ def run_generation(job_id: str) -> None:
                 jobs[job_id]["status"] = "completed"
                 jobs[job_id]["finished_at"] = time.time()
                 jobs[job_id]["url"] = public_video_url(job_id, job["file_token"])
-                jobs[job_id]["model"] = "Wan2.1-I2V-14B"
+                jobs[job_id]["model"] = "Wan2.2-TI2V-5B (text-to-video)"
     except subprocess.TimeoutExpired:
         with jobs_lock:
             if job_id in jobs:
@@ -181,10 +151,6 @@ def run_generation(job_id: str) -> None:
                 jobs[job_id]["error"] = str(exc)[-5000:]
                 jobs[job_id]["finished_at"] = time.time()
     finally:
-        try:
-            image_path.unlink(missing_ok=True)
-        except Exception:
-            pass
 
 
 def remove_job(job_id: str) -> bool:
@@ -195,7 +161,7 @@ def remove_job(job_id: str) -> bool:
         jobs.pop(job_id, None)
     if not job:
         return False
-    for key in ("image_path", "output_path"):
+    for key in ("output_path",):
         try:
             Path(job[key]).unlink(missing_ok=True)
         except Exception:
@@ -254,7 +220,7 @@ def health() -> dict[str, Any]:
         "online": True,
         "service": APP_NAME,
         "ready": ready and bool(RUNNER_TOKEN) and bool(PUBLIC_BASE_URL),
-        "model": "Wan2.1-I2V-14B",
+        "model": "Wan2.2-TI2V-5B (text-to-video)",
         "gpu": gpu_name,
         "gpu_memory_gb": gpu_memory_gb,
         "public_base_url_configured": bool(PUBLIC_BASE_URL),
@@ -278,13 +244,7 @@ def create_job(payload: VideoJobRequest, background: BackgroundTasks, authorizat
     job_id = uuid.uuid4().hex
     job_dir = TEMP_DIR / job_id
     job_dir.mkdir(parents=True, exist_ok=False)
-    image_path = job_dir / "first-frame.jpg"
     output_path = job_dir / "generated-video.mp4"
-    try:
-        decode_first_frame(payload.first_frame, image_path)
-    except Exception:
-        shutil.rmtree(job_dir, ignore_errors=True)
-        raise
 
     file_token = secrets.token_urlsafe(32)
     record = {
@@ -293,13 +253,12 @@ def create_job(payload: VideoJobRequest, background: BackgroundTasks, authorizat
         "created_at": time.time(),
         "prompt": payload.prompt.strip(),
         "seconds": payload.seconds,
-        "image_path": str(image_path),
         "output_path": str(output_path),
         "directory": str(job_dir),
         "file_token": file_token,
         "url": None,
         "error": None,
-        "model": "Wan2.1-I2V-14B",
+        "model": "Wan2.2-TI2V-5B (text-to-video)",
     }
     with jobs_lock:
         jobs[job_id] = record
