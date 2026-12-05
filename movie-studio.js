@@ -126,16 +126,28 @@ Do not claim video has been rendered. Give a complete ending, no placeholders.`;
     if(!latest||busy)return;busy=true;$("dmFrames").disabled=true;$("dmVideo").disabled=true;frames=[];
     try{
       setStatus("AI inatengeneza scene prompts...");
-      const prompt=`From this screenplay, return ONLY valid JSON (no Markdown fences), an array of exactly 6 objects with keys "title", "prompt", and "video_prompt". "prompt" is a photorealistic 16:9 reference-frame image description. "video_prompt" must describe a continuous 5-8 second moving live-action video event: specific character actions, body movement, interactions, environment motion, camera movement and cinematic timing. It must not describe a still picture or slideshow. Keep faces, wardrobe and character identities consistent. Do not include text in images or video. SCREENPLAY:\n${latest.slice(0,14000)}`;
+      const prompt=`Convert this screenplay into a production-ready scene list. Return ONLY valid JSON (no Markdown fences): an array of exactly 6 objects. Every object MUST contain:
+- "scene_id": stable ID such as "scene_001"
+- "title": short scene title
+- "reference_frame_prompt": one photorealistic 16:9 frozen-frame description for image reference only
+- "video_action_prompt": a separate prompt for a continuous 6-second live-action video, with visible actions from start to finish, named character movement, interactions, facial/gesture acting, moving environment, camera movement and temporal progression
+- "character_ids": array of stable character IDs
+- "audio_cues": object with "dialogue", "ambience", "music", and "sound_effects" arrays
+Do NOT make the video prompt a still-image description, montage, slideshow or list of unrelated shots. Describe one continuous event with a clear beginning, middle and end. Preserve each character's face, hairstyle, clothing, voice identity and props across scenes. Speech and physical movement speeds are separate. No text or captions inside visuals. Do not invent dialogue absent from screenplay. SCREENPLAY:\n${latest.slice(0,14000)}`;
       const plan=await post("/chat",{message:prompt});
       let raw=String(plan.response||"").trim().replace(/^\`\`\`(?:json)?/i,"").replace(/\`\`\`$/,"").trim();
-      const parsed=JSON.parse(raw);if(!Array.isArray(parsed)||!parsed.length)throw new Error("Scene prompts hazikuja katika format sahihi.");
-      const scenes=parsed.slice(0,6);
+      const parsed=JSON.parse(raw);if(!Array.isArray(parsed)||parsed.length!==6)throw new Error("Director Engine ilitarajia scene 6 katika JSON sahihi.");
+      const scenes=parsed.map((scene,i)=>{
+        const still=String(scene.reference_frame_prompt||scene.prompt||"").trim();
+        const motion=String(scene.video_action_prompt||scene.video_prompt||"").trim();
+        if(!still||!motion)throw new Error("Scene "+(i+1)+" haina reference-frame prompt au video-action prompt.");
+        return {sceneId:String(scene.scene_id||("scene_"+String(i+1).padStart(3,"0"))),title:String(scene.title||("Scene "+(i+1))),stillPrompt:still,motionPrompt:motion,characterIds:Array.isArray(scene.character_ids)?scene.character_ids.map(String):[],audioCues:scene.audio_cues&&typeof scene.audio_cues==="object"?scene.audio_cues:{},};
+      });
       for(let i=0;i<scenes.length;i++){
-        setStatus("Inatengeneza picha ya scene "+(i+1)+" kati ya "+scenes.length+"...");
-        const img=await post("/image",{prompt:String(scenes[i].prompt||"").slice(0,2000),steps:4});
-        if(!img.image)throw new Error("Picha ya scene "+(i+1)+" haikurudi.");
-        frames.push({title:String(scenes[i].title||("Scene "+(i+1))),prompt:String(scenes[i].video_prompt||scenes[i].prompt||""),image:img.image});
+        setStatus("Inatengeneza picha ya reference ya scene "+(i+1)+" kati ya "+scenes.length+"...");
+        const img=await post("/image",{prompt:scenes[i].stillPrompt.slice(0,2000),steps:4});
+        if(!img.image)throw new Error("Picha ya reference ya scene "+(i+1)+" haikurudi.");
+        frames.push({sceneId:scenes[i].sceneId,title:scenes[i].title,prompt:scenes[i].motionPrompt,stillPrompt:scenes[i].stillPrompt,characterIds:scenes[i].characterIds,audioCues:scenes[i].audioCues,image:img.image});
         renderFrames();
       }
       setStatus("Scene reference "+frames.length+" zimeandaliwa. Bado si video. Bonyeza Generate real video scenes ili kuomba moving clips.");
