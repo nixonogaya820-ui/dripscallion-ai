@@ -3,26 +3,16 @@
   "name": "dripscallion-ai",
   "main": "src/index.js",
   "compatibility_date": "2026-11-26",
-
   "ai": {
     "binding": "AI"
   },
-
   "d1_databases": [
     {
       "binding": "MOVIE_DB",
       "database_name": "dripscallion-movie-db",
-      "database_id": "PASTE_YOUR_D1_DATABASE_ID_HERE"
+      "database_id": "a3bec6e3-554c-42ba-8679-cc70096255e4"
     }
   ],
-
-  "r2_buckets": [
-    {
-      "binding": "MOVIE_STORAGE",
-      "bucket_name": "dripscallion-movie-storage"
-    }
-  ],
-
   "assets": {
     "directory": ".",
     "run_worker_first": ["/api/*"]
