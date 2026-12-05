@@ -474,8 +474,7 @@ export default {
               prompt,
               seconds,
               width: 832,
-              height: 480,
-              first_frame: firstFrame || null
+              height: 704
             })
           });
           const result = await upstream.json().catch(() => ({}));
