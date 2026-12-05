@@ -325,8 +325,8 @@ export default {
           paidImageEditing: false,
           speechToText: true,
           textToSpeech: true,
-          videoGeneration: Boolean(env.AGNES_API_KEY),
-          videoProvider: env.AGNES_API_KEY ? "Agnes AI Video 2.5 Flash" : "setup_required",
+          videoGeneration: Boolean(env.VIDEO_ENGINE_URL),
+          videoProvider: env.VIDEO_ENGINE_URL ? "DRIPSCALLION self-hosted engine" : "self_hosted_engine_setup_required",
           webSearch: false
         }
       }, 200, cors);
@@ -342,31 +342,32 @@ export default {
       });
     }
 
-    // Real video status polling. The provider key remains server-side.
+    // Self-hosted DRIPSCALLION video engine. No external paid video API fallback.
     if (url.pathname === "/api/video/status" && request.method === "GET") {
-      if (!env.AGNES_API_KEY) {
-        return jsonResponse({ error: "Video provider is not configured. Add the AGNES_API_KEY Worker secret." }, 503, cors);
+      if (!env.VIDEO_ENGINE_URL) {
+        return jsonResponse({ error: "DRIPSCALLION's self-hosted video engine is not connected yet. No video request was sent." }, 503, cors);
       }
       const videoId = url.searchParams.get("video_id");
-      if (!videoId || videoId.length > 300) {
-        return jsonResponse({ error: "A valid video_id is required." }, 400, cors);
+      if (!videoId || videoId.length > 300 || !/^[a-zA-Z0-9._-]+$/.test(videoId)) {
+        return jsonResponse({ error: "A valid video job ID is required." }, 400, cors);
       }
-      const model = "agnes-video-2.5-flash";
-      const upstream = await fetch(
-        "https://apihub.agnes-ai.com/agnesapi?video_id=" +
-          encodeURIComponent(videoId) + "&model_name=" + model,
-        { headers: { "Authorization": "Bearer " + env.AGNES_API_KEY } }
-      );
-      const result = await upstream.json().catch(() => ({}));
-      if (!upstream.ok) {
-        return jsonResponse({ error: result?.message || result?.error || "Video status check failed." }, upstream.status, cors);
+      try {
+        const base = new URL(env.VIDEO_ENGINE_URL);
+        if (base.protocol !== "https:") throw new Error("The configured video engine URL must use HTTPS.");
+        const headers = {};
+        if (env.VIDEO_ENGINE_TOKEN) headers.Authorization = "Bearer " + env.VIDEO_ENGINE_TOKEN;
+        const upstream = await fetch(new URL("/v1/video/jobs/" + encodeURIComponent(videoId), base), { headers });
+        const result = await upstream.json().catch(() => ({}));
+        if (!upstream.ok) return jsonResponse({ error: result.error || result.message || "Self-hosted video status check failed." }, upstream.status, cors);
+        return jsonResponse({
+          status: result.status || "processing",
+          url: result.url || result.video_url || result.output_url || result.clip_url || null,
+          error: result.error || result.message || null,
+          videoId
+        }, 200, cors);
+      } catch (error) {
+        return jsonResponse({ error: error.message || "Could not reach the self-hosted video engine." }, 502, cors);
       }
-      return jsonResponse({
-        status: result.status || "processing",
-        url: result.url || result.video_url || result.output_url || null,
-        error: result.error || result.message || null,
-        videoId
-      }, 200, cors);
     }
 
     if (!url.pathname.startsWith("/api/")) {
@@ -405,11 +406,11 @@ export default {
 
     try {
 
-      // Real text-to-video / first-frame-to-video generation.
+      // Send video jobs only to the owner-controlled DRIPSCALLION inference runner.
       if (url.pathname === "/api/video") {
-        if (!env.AGNES_API_KEY) {
+        if (!env.VIDEO_ENGINE_URL) {
           return jsonResponse({
-            error: "Video provider is not configured. An account owner must add the AGNES_API_KEY Worker secret in Cloudflare."
+            error: "DRIPSCALLION's self-hosted video engine is not connected yet. No external provider was called and no paid request was sent."
           }, 503, cors);
         }
         const prompt = typeof body.prompt === "string" ? body.prompt.trim() : "";
@@ -420,38 +421,37 @@ export default {
         if (firstFrame && !isValidImageData(firstFrame)) {
           return jsonResponse({ error: "The scene reference must be a JPEG, PNG or WebP image." }, 400, cors);
         }
-        const videoRequest = {
-          model: "agnes-video-2.5-flash",
-          prompt,
-          mode: firstFrame ? "keyframe" : "text",
-          seconds: String(seconds),
-          size: "720P",
-          aspect_ratio: "16:9",
-          n: 1
-        };
-        if (firstFrame) videoRequest.first_frame = firstFrame;
-        const upstream = await fetch("https://apihub.agnes-ai.com/v1/videos", {
-          method: "POST",
-          headers: {
-            "Authorization": "Bearer " + env.AGNES_API_KEY,
-            "Content-Type": "application/json"
-          },
-          body: JSON.stringify(videoRequest)
-        });
-        const result = await upstream.json().catch(() => ({}));
-        if (!upstream.ok) {
+        try {
+          const base = new URL(env.VIDEO_ENGINE_URL);
+          if (base.protocol !== "https:") throw new Error("The configured video engine URL must use HTTPS.");
+          const headers = { "Content-Type": "application/json" };
+          if (env.VIDEO_ENGINE_TOKEN) headers.Authorization = "Bearer " + env.VIDEO_ENGINE_TOKEN;
+          const upstream = await fetch(new URL("/v1/video/jobs", base), {
+            method: "POST",
+            headers,
+            body: JSON.stringify({
+              prompt,
+              seconds,
+              width: 832,
+              height: 480,
+              first_frame: firstFrame || null
+            })
+          });
+          const result = await upstream.json().catch(() => ({}));
+          if (!upstream.ok) {
+            return jsonResponse({ error: result.error || result.message || "The self-hosted video engine rejected the job." }, upstream.status, cors);
+          }
+          const videoId = result.job_id || result.video_id || result.id;
+          if (!videoId) return jsonResponse({ error: "The self-hosted engine did not return a job ID." }, 502, cors);
           return jsonResponse({
-            error: result?.message || result?.error || "The video provider rejected the generation request."
-          }, upstream.status, cors);
+            accepted: true,
+            videoId: String(videoId),
+            model: result.model || "DRIPSCALLION self-hosted model",
+            status: result.status || "queued"
+          }, 202, cors);
+        } catch (error) {
+          return jsonResponse({ error: error.message || "Could not reach the self-hosted video engine." }, 502, cors);
         }
-        const videoId = result.video_id || result.id || result.task_id;
-        if (!videoId) return jsonResponse({ error: "The video provider did not return a video task ID." }, 502, cors);
-        return jsonResponse({
-          accepted: true,
-          videoId,
-          model: "agnes-video-2.5-flash",
-          status: result.status || "processing"
-        }, 202, cors);
       }
 
       // 1. GENERAL AI CHAT
