@@ -58,7 +58,7 @@
       <div class="dm-output" id="dmOutput">
         <h3>Screenplay & production blueprint</h3><div class="dm-result" id="dmResult"></div>
         <h3 style="margin-top:16px">Scene references & generated video clips</h3><div class="dm-scenes" id="dmScenes"></div>
-        <div class="dm-note">Important: Scene reference images are NOT video. Real moving clips require a configured video provider API key and may have provider quotas or charges. This studio will not turn still images into a fake slideshow and call it a movie.</div>
+        <div class="dm-note">Scene reference images are NOT video. Real moving clips are generated only by the DRIPSCALLION self-hosted video engine. No paid video API fallback is used.</div>
       </div>
       <div style="margin-top:18px;border-top:1px solid #2b3450;padding-top:12px"><h3 style="font-size:13px">Saved projects on this device</h3><div class="dm-projects" id="dmProjects"></div></div>
     </section>`;
@@ -164,12 +164,12 @@ Do not claim video has been rendered. Give a complete ending, no placeholders.`;
     if(!frames.length||busy)return;
     busy=true;$("dmVideo").disabled=true;$("dmFrames").disabled=true;
     try{
-      setStatus("Checking whether a video provider is configured...");
+      setStatus("Checking DRIPSCALLION self-hosted video engine...");
       const healthResponse=await fetch(API+"/health",{cache:"no-store"});
       const health=await healthResponse.json().catch(()=>({}));
       if(!healthResponse.ok)throw new Error(health.error||"Could not check video setup.");
       if(health.features?.videoGeneration!==true){
-        throw new Error("Real video generation is not configured yet. No video request was sent and no paid service was called. The Worker has no AGNES_API_KEY secret. Keep using screenplay and scene references until a confirmed free video provider is connected.");
+        throw new Error("DRIPSCALLION's own video engine is not connected yet. No external provider was called and no paid request was sent. The Movie Studio and scene workflow are ready; the owner-controlled inference engine still needs to be installed on compatible GPU hardware.");
       }
       for(let i=0;i<frames.length;i++){
         if(frames[i].videoUrl)continue;
