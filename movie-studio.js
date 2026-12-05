@@ -164,6 +164,13 @@ Do not claim video has been rendered. Give a complete ending, no placeholders.`;
     if(!frames.length||busy)return;
     busy=true;$("dmVideo").disabled=true;$("dmFrames").disabled=true;
     try{
+      setStatus("Checking whether a video provider is configured...");
+      const healthResponse=await fetch(API+"/health",{cache:"no-store"});
+      const health=await healthResponse.json().catch(()=>({}));
+      if(!healthResponse.ok)throw new Error(health.error||"Could not check video setup.");
+      if(health.features?.videoGeneration!==true){
+        throw new Error("Real video generation is not configured yet. No video request was sent and no paid service was called. The Worker has no AGNES_API_KEY secret. Keep using screenplay and scene references until a confirmed free video provider is connected.");
+      }
       for(let i=0;i<frames.length;i++){
         if(frames[i].videoUrl)continue;
         setStatus("Submitting real moving video scene "+(i+1)+" of "+frames.length+"...");
