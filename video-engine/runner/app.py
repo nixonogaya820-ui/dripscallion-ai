@@ -25,7 +25,6 @@ RUNNER_TOKEN = os.getenv("VIDEO_ENGINE_TOKEN", "")
 MAX_JOBS = int(os.getenv("MAX_QUEUED_JOBS", "1"))
 JOB_TTL_SECONDS = int(os.getenv("JOB_TTL_SECONDS", "1800"))
 GENERATION_TIMEOUT_SECONDS = int(os.getenv("GENERATION_TIMEOUT_SECONDS", "2400"))
-WAN_SAMPLE_STEPS = int(os.getenv("WAN_SAMPLE_STEPS", "40"))
 WAN_SIZE = os.getenv("WAN_SIZE", "1280*704")
 WAN_T5_CPU = os.getenv("WAN_T5_CPU", "true").lower() == "true"
 
@@ -89,7 +88,6 @@ def run_generation(job_id: str) -> None:
         job["started_at"] = time.time()
         output_path = Path(job["output_path"])
         prompt = job["prompt"]
-        seconds = job["seconds"]
 
     ready, reason = wan_environment()
     if not ready:
@@ -145,8 +143,6 @@ def run_generation(job_id: str) -> None:
                 jobs[job_id]["status"] = "failed"
                 jobs[job_id]["error"] = str(exc)[-5000:]
                 jobs[job_id]["finished_at"] = time.time()
-    finally:
-        pass
 
 
 def remove_job(job_id: str) -> bool:
