@@ -31,7 +31,7 @@ The runner must be self-hosted on hardware controlled by the project owner. No h
 
 ## Hardware reality / development gate
 
-The current known laptop configuration (Intel Celeron N4100, 8 GB system RAM) is not sufficient to run the documented Wan2.1 1.3B GPU workflow. System RAM is not the same as GPU VRAM. Cloudflare Workers also cannot execute this model's GPU inference.
+The current known laptop configuration (Intel Celeron N4100, 8 GB system RAM, Intel UHD 600 and 1 GB reported graphics memory) is not sufficient to run the selected Wan2.1 I2V-14B GPU workflow. System RAM is not the same as GPU VRAM. Cloudflare Workers also cannot execute this model's GPU inference.
 
 Therefore:
 - Build and validate the application-side adapter and job protocol first.
