@@ -332,6 +332,23 @@ export default {
       }, 200, cors);
     }
 
+    // Owner-controlled runner readiness check (no generation request).
+    if (url.pathname === "/api/video/engine-health" && request.method === "GET") {
+      if (!env.VIDEO_ENGINE_URL) {
+        return jsonResponse({ ready: false, error: "The self-hosted video runner is not connected." }, 503, cors);
+      }
+      try {
+        const base = new URL(env.VIDEO_ENGINE_URL);
+        if (base.protocol !== "https:") throw new Error("The configured video engine URL must use HTTPS.");
+        const upstream = await fetch(new URL("/health", base), { headers: { "Cache-Control": "no-store" } });
+        const result = await upstream.json().catch(() => ({}));
+        if (!upstream.ok) return jsonResponse({ ready: false, error: result.error || result.detail || "Runner health check failed." }, upstream.status, cors);
+        return jsonResponse(result, 200, cors);
+      } catch (error) {
+        return jsonResponse({ ready: false, error: error.message || "Could not reach the video runner." }, 502, cors);
+      }
+    }
+
     if (url.pathname === "/" && request.method === "GET") {
       return new Response("DRIPSCALLION AI is online!", {
         status: 200,
@@ -359,7 +376,7 @@ export default {
         const upstream = await fetch(new URL("/v1/video/jobs/" + encodeURIComponent(videoId), base), { method: "DELETE", headers });
         if (!upstream.ok && upstream.status !== 204) {
           const result = await upstream.json().catch(() => ({}));
-          return jsonResponse({ error: result.error || result.message || "Temporary video cleanup failed." }, upstream.status, cors);
+          return jsonResponse({ error: result.error || result.message || result.detail || "Temporary video cleanup failed." }, upstream.status, cors);
         }
         return jsonResponse({ deleted: true, videoId }, 200, cors);
       } catch (error) {
@@ -382,11 +399,11 @@ export default {
         if (env.VIDEO_ENGINE_TOKEN) headers.Authorization = "Bearer " + env.VIDEO_ENGINE_TOKEN;
         const upstream = await fetch(new URL("/v1/video/jobs/" + encodeURIComponent(videoId), base), { headers });
         const result = await upstream.json().catch(() => ({}));
-        if (!upstream.ok) return jsonResponse({ error: result.error || result.message || "Self-hosted video status check failed." }, upstream.status, cors);
+        if (!upstream.ok) return jsonResponse({ error: result.error || result.message || result.detail || "Self-hosted video status check failed." }, upstream.status, cors);
         return jsonResponse({
           status: result.status || "processing",
           url: result.url || result.video_url || result.output_url || result.clip_url || null,
-          error: result.error || result.message || null,
+          error: result.error || result.message || result.detail || null,
           videoId
         }, 200, cors);
       } catch (error) {
@@ -463,7 +480,7 @@ export default {
           });
           const result = await upstream.json().catch(() => ({}));
           if (!upstream.ok) {
-            return jsonResponse({ error: result.error || result.message || "The self-hosted video engine rejected the job." }, upstream.status, cors);
+            return jsonResponse({ error: result.error || result.message || result.detail || "The self-hosted video engine rejected the job." }, upstream.status, cors);
           }
           const videoId = result.job_id || result.video_id || result.id;
           if (!videoId) return jsonResponse({ error: "The self-hosted engine did not return a job ID." }, 502, cors);
