@@ -45,6 +45,7 @@ The self-hosted runner should implement:
 
 - `POST /v1/video/jobs`: accepts `prompt`, optional `first_frame`, `seconds`, `width`, `height`, and a deterministic `seed`; returns `job_id` and `status`.
 - `GET /v1/video/jobs/{job_id}`: returns `queued | processing | completed | failed`, progress when available, and a completed clip URL or controlled file identifier.
+- `DELETE /v1/video/jobs/{job_id}`: deletes the temporary job output after the owner downloads it; the runner should also enforce an automatic expiry policy for abandoned jobs.
 - `GET /health`: returns runner readiness, selected model, and whether the model is loaded.
 
 The Cloudflare Worker must require an explicitly configured owner-controlled runner URL before forwarding jobs. If it is missing, return a clear setup-required response without sending any generation request.
@@ -55,3 +56,8 @@ The Cloudflare Worker must require an explicitly configured owner-controlled run
 2. Add the local runner implementation and pinned environment/dependency instructions.
 3. Add job polling, error handling, and clip playback in Movie Studio.
 4. Test with one short 480p scene before attempting multi-scene films.
+
+
+## Temporary output and downloads
+
+Generated clips are temporary outputs, not a permanent movie library. Movie Studio provides a per-scene download action. After a successful browser download it asks the owner-controlled runner to delete that job using the DELETE endpoint. The runner must implement that endpoint and an automatic expiry policy; a Worker response alone cannot guarantee that the runner actually erased its files. Saved project metadata must not retain generated video URLs or job IDs.
