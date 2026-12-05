@@ -458,10 +458,6 @@ export default {
         if (!prompt) return jsonResponse({ error: "A scene video prompt is required." }, 400, cors);
         if (prompt.length > 5000) return jsonResponse({ error: "Scene video prompt is too long." }, 413, cors);
         const seconds = Math.min(12, Math.max(4, Number.parseInt(body.seconds, 10) || 5));
-        const firstFrame = body.firstFrame;
-        if (firstFrame && !isValidImageData(firstFrame)) {
-          return jsonResponse({ error: "The scene reference must be a JPEG, PNG or WebP image." }, 400, cors);
-        }
         try {
           const base = new URL(env.VIDEO_ENGINE_URL);
           if (base.protocol !== "https:") throw new Error("The configured video engine URL must use HTTPS.");
@@ -473,7 +469,7 @@ export default {
             body: JSON.stringify({
               prompt,
               seconds,
-              width: 832,
+              width: 1280,
               height: 704
             })
           });
