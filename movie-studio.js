@@ -20,6 +20,13 @@
   .dm-output{display:none;margin-top:18px;border-top:1px solid #2b3450;padding-top:16px}.dm-output.show{display:block}
   .dm-output h3{font-size:15px;margin:0 0 10px}.dm-result{white-space:pre-wrap;overflow-wrap:anywhere;background:#090f20;border:1px solid #303957;border-radius:12px;padding:14px;font-size:12px;line-height:1.7;max-height:42vh;overflow:auto}
   .dm-note{font-size:10px;color:#929bb5;line-height:1.6;margin-top:12px}
+  .dm-animation-box{grid-column:1/-1;padding:13px;border:1px solid #51477e;background:#17152d;border-radius:13px}
+  .dm-animation-box h3{font-size:13px;margin:0 0 8px}.dm-animation-help{font-size:10px;color:#aaa4c9;line-height:1.6;margin-bottom:10px}
+  .dm-photo-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:10px;align-items:start}
+  .dm-photo-preview{display:none;width:100%;max-height:190px;object-fit:contain;background:#080d1a;border:1px solid #353b59;border-radius:9px}
+  .dm-photo-preview.show{display:block}.dm-animation-box input[type=file]{font-size:11px}
+  .dm-animation-box textarea{width:100%;min-height:65px;background:#090f20;color:#fff;border:1px solid #343d5c;border-radius:9px;padding:10px;font:inherit;font-size:12px;resize:vertical}
+  @media(max-width:650px){.dm-photo-row{grid-template-columns:1fr}.dm-animation-box{grid-column:auto}}
   .dm-scenes{display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:10px;margin-top:14px}
   .dm-scene{background:#090f20;border:1px solid #303957;border-radius:11px;padding:8px;min-width:0}
   .dm-scene img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:7px;background:#151b2e}
@@ -45,7 +52,16 @@
         <div class="dm-field"><label for="dmSpeechSpeed">DIALOGUE SPEED</label><select id="dmSpeechSpeed"><option value="natural">Natural everyday pace</option><option value="slow">Slow and deliberate when the scene needs it</option><option value="fast">Fast but clearly understandable</option><option value="adaptive">Adaptive: changes naturally by emotion and scene</option></select></div>
         <div class="dm-field"><label for="dmActing">ACTING & MOVEMENT</label><select id="dmActing"><option>Natural realistic human acting</option><option>Expressive cinematic acting</option><option>Subtle restrained acting</option><option>High-energy action performance</option></select></div>
         <div class="dm-field full"><label for="dmSetting">MOVIE SETTING / COUNTRY</label><input id="dmSetting" placeholder="e.g. Kenya, London, New York, fictional world, or multiple countries"></div>
-        <div class="dm-field"><label for="dmLook">VISUAL STYLE</label><select id="dmLook"><option>Cinematic realistic</option><option>Hollywood action</option><option>Photorealistic drama</option><option>Anime</option><option>Fantasy cinematic</option><option>Cinematic 3D animation (original characters)</option><option>Documentary realism</option></select></div>
+        <div class="dm-field"><label for="dmLook">VISUAL STYLE</label><select id="dmLook"><option>Cinematic realistic</option><option>Hollywood action</option><option>Photorealistic drama</option><option>Clean 2D cartoon animation</option><option>Cinematic 3D animation (original characters)</option><option>Anime</option><option>Fantasy cinematic</option><option>Documentary realism</option></select></div>
+        <div class="dm-animation-box">
+          <h3>🎞️ Animation & Photo-to-Animation — ndani ya Movie Studio</h3>
+          <div class="dm-animation-help">Tengeneza cartoon ya 2D/3D au animate picha uliyo-upload. Picha hutumika kama first-frame reference; prompt inaelekeza movement inayotokea baada ya hapo.</div>
+          <div class="dm-photo-row">
+            <div class="dm-field"><label for="dmPhotoInput">UPLOAD PICTURE (JPG / PNG / WEBP, max 5 MB)</label><input id="dmPhotoInput" type="file" accept="image/jpeg,image/png,image/webp"><img id="dmPhotoPreview" class="dm-photo-preview" alt="Uploaded animation reference"></div>
+            <div class="dm-field"><label for="dmPhotoMotion">WHAT SHOULD HAPPEN IN THE ANIMATION?</label><textarea id="dmPhotoMotion" placeholder="Example: The person turns naturally, smiles, waves at the camera; hair and clothes move gently in the breeze. Keep the same identity and outfit."></textarea><div class="dm-actions"><button class="dm-btn dm-primary" id="dmAnimatePhoto" type="button" disabled>Animate uploaded picture</button><button class="dm-btn" id="dmClearPhoto" type="button">Remove picture</button></div></div>
+          </div>
+          <div class="dm-note">Photo animation uses the connected DRIPSCALLION GPU runner and returns one MP4 clip. It will not change the original uploaded file. No GPU job is sent until you press Animate uploaded picture.</div>
+        </div>
         <div class="dm-field full"><label for="dmCharacters">CHARACTERS (optional)</label><textarea id="dmCharacters" placeholder="Names, roles, personalities, appearance... If blank, create original fictional characters."></textarea></div>
         <div class="dm-field full"><label for="dmRules">IMPORTANT DETAILS</label><textarea id="dmRules" placeholder="Locations, key events, ending, themes, or details that must stay consistent..."></textarea></div>
       </div>
@@ -66,7 +82,7 @@
     </section>`;
   document.body.appendChild(overlay);
   const $ = id => document.getElementById(id);
-  let latest = "", latestTitle = "DRIPSCALLION Movie", frames = [], busy = false;
+  let latest = "", latestTitle = "DRIPSCALLION Movie", frames = [], busy = false, animationPhoto = null, animationPhotoName = "";
   function close(){ if(!busy) overlay.classList.remove("open"); }
   function show(){ overlay.classList.add("open"); renderProjects(); }
   function readProjects(){try{return JSON.parse(localStorage.getItem(STORE_KEY)||"[]")}catch{return []}}
@@ -90,6 +106,41 @@
     if(!r.ok)throw new Error(data.error||("Request failed ("+r.status+")."));
     return data;
   }
+  function readAnimationPhoto(file){
+    return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result||""));reader.onerror=()=>reject(new Error("Could not read the selected picture."));reader.readAsDataURL(file)});
+  }
+  function clearAnimationPhoto(){animationPhoto=null;animationPhotoName="";$("dmPhotoInput").value="";$("dmPhotoPreview").removeAttribute("src");$("dmPhotoPreview").classList.remove("show");$("dmAnimatePhoto").disabled=true}
+  $("dmPhotoInput").addEventListener("change",async()=>{
+    const file=$("dmPhotoInput").files?.[0];if(!file){clearAnimationPhoto();return}
+    if(!["image/jpeg","image/png","image/webp"].includes(file.type)){setStatus("Tumia picha ya JPG, PNG au WEBP.");clearAnimationPhoto();return}
+    if(file.size>5*1024*1024){setStatus("Picha imezidi 5 MB. Chagua picha ndogo.");clearAnimationPhoto();return}
+    try{animationPhoto=await readAnimationPhoto(file);animationPhotoName=file.name;$("dmPhotoPreview").src=animationPhoto;$("dmPhotoPreview").classList.add("show");$("dmAnimatePhoto").disabled=false;setStatus("Picha iko tayari. Andika movement unayotaka kisha ubonyeze Animate uploaded picture.")}catch(e){clearAnimationPhoto();setStatus(e.message)}
+  });
+  $("dmClearPhoto").addEventListener("click",clearAnimationPhoto);
+  $("dmAnimatePhoto").addEventListener("click",async()=>{
+    if(!animationPhoto||busy)return;
+    const motion=$("dmPhotoMotion").value.trim()||"The subject makes a small natural movement, looks toward the camera and gently smiles. Preserve the same identity, face, hairstyle, clothing and scene composition.";
+    busy=true;$("dmAnimatePhoto").disabled=true;
+    let videoId=null;
+    try{
+      setStatus("Submitting your reference picture to the connected DRIPSCALLION GPU runner...");
+      const submitted=await post("/video",{prompt:"Animate the supplied reference image as one continuous natural scene. "+motion+" Preserve the subject's identity, face shape, skin tone, hairstyle, clothing and proportions. Do not redesign or beautify the person. Keep the original scene recognizable. Smooth coherent movement, natural timing, stable camera unless the instruction requests camera motion.",seconds:6,image:animationPhoto});
+      videoId=submitted.videoId;if(!videoId)throw new Error("The video runner did not return a job ID.");
+      setStatus("Picture animation queued. Waiting for the GPU runner...");
+      await waitForVideo(videoId,1);
+      const frame=frames[0];
+      const url=frame?.videoUrl;
+      if(!url)throw new Error("The runner finished but did not return a video URL.");
+      const response=await fetch(url,{mode:"cors",cache:"no-store"});
+      if(!response.ok)throw new Error("The MP4 could not be fetched from the runner.");
+      const blob=await response.blob();if(!blob.size)throw new Error("The generated MP4 is empty.");
+      download(safeName(animationPhotoName.replace(/\\.[^.]+$/,"")||"dripscallion-photo-animation")+".mp4",blob);
+      setStatus("Photo animation MP4 imepakuliwa. Temporary runner file cleanup imeombwa.");
+      try{await fetch(API+"/video/status?video_id="+encodeURIComponent(videoId),{method:"DELETE",cache:"no-store"})}catch{}
+      frames=[];
+    }catch(e){setStatus("Photo animation haikukamilika: "+e.message)}
+    finally{busy=false;$("dmAnimatePhoto").disabled=!animationPhoto}
+  });
   $("dmClose").addEventListener("click",close);
   overlay.addEventListener("click",e=>{if(e.target===overlay)close()});
   document.addEventListener("keydown",e=>{if(e.key==="Escape"&&overlay.classList.contains("open"))close()});
@@ -101,7 +152,7 @@
     const characters=$("dmCharacters").value.trim()||"Create original fictional characters and include a character bible.";
     const rules=$("dmRules").value.trim()||"Use a coherent beginning, middle and complete ending.";
     const prompt=`You are DRIPSCALLION AI MOVIE STUDIO's screenwriter. Create an original ${duration}-minute ${genre} movie in ${language}. Main voice accent/dialect: ${accent}. Dialogue speed: ${speechSpeed}. Acting style: ${acting}. Setting: ${setting}. Visual direction: ${look}. The film may be set anywhere in the world; do not assume Kenya unless requested.
-If Visual direction is Cinematic 3D animation (original characters), treat this as a premium feature-animation production: fully 3D CGI characters (humans and/or animals as the story requires), original non-infringing designs, expressive readable faces, appealing but believable anatomy, detailed hair/fur/cloth materials, physically coherent movement, carefully staged character acting, richly modeled environments, cinematic composition, motivated camera movement, atmospheric depth, high-quality global illumination and polished feature-film lighting. Maintain exact character model identity, proportions, wardrobe, colours and scale across every scene. Do not imitate named copyrighted characters or existing movie designs. Write every action so it can be animated in 3D.
+If Visual direction is Clean 2D cartoon animation, use polished hand-drawn 2D character animation with appealing natural human and animal designs, expressive faces, consistent character model sheets, clean linework, layered painted backgrounds, smooth frame-to-frame movement, convincing body mechanics and professional cinematic composition. Avoid crude stick figures, circle-head designs or rough visuals. If Visual direction is Cinematic 3D animation (original characters), treat this as a premium feature-animation production: fully 3D CGI characters (humans and/or animals as the story requires), original non-infringing designs, expressive readable faces, appealing but believable anatomy, detailed hair/fur/cloth materials, physically coherent movement, carefully staged character acting, richly modeled environments, cinematic composition, motivated camera movement, atmospheric depth, high-quality global illumination and polished feature-film lighting. Maintain exact character model identity, proportions, wardrobe, colours and scale across every scene. Do not imitate named copyrighted characters or existing movie designs. Write every action so it can be animated in 3D.
 MOVIE IDEA: ${idea}
 CHARACTERS: ${characters}
 REQUIRED DETAILS: ${rules}
@@ -134,7 +185,7 @@ Do not claim video has been rendered. Give a complete ending, no placeholders.`;
 - "video_action_prompt": a separate prompt for a continuous 6-second live-action video, with visible actions from start to finish, named character movement, interactions, facial/gesture acting, moving environment, camera movement and temporal progression
 - "character_ids": array of stable character IDs
 - "audio_cues": object with "dialogue", "ambience", "music", and "sound_effects" arrays
-Do NOT make the video prompt a still-image description, montage, slideshow or list of unrelated shots. Describe one continuous event with a clear beginning, middle and end. For Cinematic 3D animation, specify 3D CGI feature-animation rendering, detailed modeled environments, expressive character animation, physically coherent body mechanics, cloth/hair/fur motion, cinematic lighting and camera language in both prompts. Preserve each character's face, hairstyle, clothing, voice identity and props across scenes. Speech and physical movement speeds are separate. No text or captions inside visuals. Do not invent dialogue absent from screenplay. SCREENPLAY:\n${latest.slice(0,14000)}`;
+Do NOT make the video prompt a still-image description, montage, slideshow or list of unrelated shots. Describe one continuous event with a clear beginning, middle and end. For Clean 2D cartoon animation, specify polished 2D animation, consistent original human/animal character designs, clean linework, expressive face acting, layered backgrounds and smooth movement. For Cinematic 3D animation, specify 3D CGI feature-animation rendering, detailed modeled environments, expressive character animation, physically coherent body mechanics, cloth/hair/fur motion, cinematic lighting and camera language in both prompts. Preserve each character's face, hairstyle, clothing, voice identity and props across scenes. Speech and physical movement speeds are separate. No text or captions inside visuals. Do not invent dialogue absent from screenplay. SCREENPLAY:\n${latest.slice(0,14000)}`;
       const plan=await post("/chat",{message:prompt});
       let raw=String(plan.response||"").trim().replace(/^\`\`\`(?:json)?/i,"").replace(/\`\`\`$/,"").trim();
       const parsed=JSON.parse(raw);if(!Array.isArray(parsed)||parsed.length!==6)throw new Error("Director Engine ilitarajia scene 6 katika JSON sahihi.");
@@ -190,7 +241,7 @@ Do NOT make the video prompt a still-image description, montage, slideshow or li
       await wait(8000);
       const data=await getVideoStatus(videoId);
       const state=String(data.status||"processing").toLowerCase();
-      if(data.url){frames[sceneNumber-1].videoUrl=data.url;frames[sceneNumber-1].videoId=videoId;renderFrames();return data.url;}
+      if(data.url){if(!frames[sceneNumber-1])frames[sceneNumber-1]={title:"Uploaded picture animation"};frames[sceneNumber-1].videoUrl=data.url;frames[sceneNumber-1].videoId=videoId;renderFrames();return data.url;}
       if(["failed","error","cancelled","canceled"].includes(state))throw new Error("Video scene "+sceneNumber+" failed: "+(data.error||state));
       setStatus("Video scene "+sceneNumber+": "+state+"...");
     }
