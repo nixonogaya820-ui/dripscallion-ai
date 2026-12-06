@@ -96,7 +96,18 @@ async function getWanVideoResult(base,eventId) {
     if (eventName==="complete") completedData=raw;
     if (eventName==="error") failure=raw;
   }
-  if (failure && !completedData) throw new Error(String(failure).slice(0,500));
+  if (failure && !completedData) {
+    let message = "";
+    try {
+      const parsedFailure = JSON.parse(failure);
+      if (typeof parsedFailure === "string") message = parsedFailure;
+      else if (parsedFailure && typeof parsedFailure === "object") message = parsedFailure.message || parsedFailure.error || parsedFailure.detail || "";
+    } catch { message = failure; }
+    if (!message || message === "null" || message === "{}") {
+      message = "Hugging Face WAN Space imerudisha error tupu. GPU job inaweza kuwa imeshindwa au Space ime-restart; jaribu tena baadaye baada ya kuthibitisha engine health.";
+    }
+    throw new Error(String(message).slice(0,500));
+  }
   if (!completedData) return {status:"processing",url:null};
   let outputs;
   try { outputs=JSON.parse(completedData); } catch { throw new Error("WAN returned an unreadable completion response."); }
