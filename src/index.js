@@ -550,7 +550,7 @@ export default {
         let referenceImage = null;
         if (body.image !== undefined) {
           if (typeof body.image !== "string" || body.image.length > 7 * 1024 * 1024 ||
-              !/^data:image\\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(body.image)) {
+              !/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(body.image)) {
             return jsonResponse({ error: "Reference image must be a JPEG, PNG or WebP data URL under 5 MB." }, 400, cors);
           }
           referenceImage = body.image;
@@ -567,7 +567,8 @@ export default {
               prompt,
               seconds,
               width: 1280,
-              height: 704
+              height: 704,
+              ...(referenceImage ? { image: referenceImage } : {})
             })
           });
           const result = await upstream.json().catch(() => ({}));
