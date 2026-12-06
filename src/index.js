@@ -605,7 +605,7 @@ export default {
         await env.MOVIE_DB.prepare("CREATE TABLE IF NOT EXISTS ltx_movie_jobs_v2 (movie_id TEXT PRIMARY KEY, user_id TEXT NOT NULL, title TEXT NOT NULL, scenes_json TEXT NOT NULL, scene_index INTEGER NOT NULL, event_id TEXT NOT NULL, video_urls_json TEXT NOT NULL, status TEXT NOT NULL, error TEXT, created_at TEXT NOT NULL)").run();
         const movieId = crypto.randomUUID();
         const eventId = await submitLtxTextVideo(scenes[0].prompt, scenes[0].seconds);
-        await env.MOVIE_DB.prepare("INSERT INTO ltx_movie_jobs (movie_id,title,scenes_json,scene_index,event_id,video_urls_json,status,error,created_at) VALUES (?,?,?,?,?,?,?,?,?)").bind(movieId,title,JSON.stringify(scenes),0,eventId,"[]","processing",null,new Date().toISOString()).run();
+        await env.MOVIE_DB.prepare("INSERT INTO ltx_movie_jobs_v2 (movie_id,user_id,title,scenes_json,scene_index,event_id,video_urls_json,status,error,created_at) VALUES (?,?,?,?,?,?,?,?,?,?)").bind(movieId,movieUserId,title,JSON.stringify(scenes),0,eventId,"[]","processing",null,new Date().toISOString()).run();
         return jsonResponse({ movieId, status: "queued", scenes: scenes.length, provider: "Hugging Face LTX Video" }, 202, cors);
       } catch (error) { return jsonResponse({ error: error.message || "Could not queue LTX video job." }, 503, cors); }
     }
@@ -617,7 +617,7 @@ export default {
       const movieId = url.searchParams.get("movie_id") || "";
       if (!/^[a-f0-9-]{36}$/i.test(movieId)) return jsonResponse({ error: "A valid movie ID is required." }, 400, cors);
       try {
-        await env.MOVIE_DB.prepare("CREATE TABLE IF NOT EXISTS ltx_movie_jobs (movie_id TEXT PRIMARY KEY, title TEXT NOT NULL, scenes_json TEXT NOT NULL, scene_index INTEGER NOT NULL, event_id TEXT NOT NULL, video_urls_json TEXT NOT NULL, status TEXT NOT NULL, error TEXT, created_at TEXT NOT NULL)").run();
+        await env.MOVIE_DB.prepare("CREATE TABLE IF NOT EXISTS ltx_movie_jobs_v2 (movie_id TEXT PRIMARY KEY, user_id TEXT NOT NULL, title TEXT NOT NULL, scenes_json TEXT NOT NULL, scene_index INTEGER NOT NULL, event_id TEXT NOT NULL, video_urls_json TEXT NOT NULL, status TEXT NOT NULL, error TEXT, created_at TEXT NOT NULL)").run();
         const row = await env.MOVIE_DB.prepare("SELECT * FROM ltx_movie_jobs_v2 WHERE movie_id = ? AND user_id = ?").bind(movieId,movieUserId).first();
         if (!row) return jsonResponse({ error: "Movie job not found or expired." }, 404, cors);
         const scenes = JSON.parse(row.scenes_json || "[]");
