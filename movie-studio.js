@@ -134,7 +134,7 @@
       const response=await fetch(url,{mode:"cors",cache:"no-store"});
       if(!response.ok)throw new Error("The MP4 could not be fetched from the runner.");
       const blob=await response.blob();if(!blob.size)throw new Error("The generated MP4 is empty.");
-      download(safeName(animationPhotoName.replace(/\\.[^.]+$/,"")||"dripscallion-photo-animation")+".mp4",blob);
+      download(safeName(animationPhotoName.split(".").slice(0,-1).join(".")||"dripscallion-photo-animation")+".mp4",blob);
       setStatus("Photo animation MP4 imepakuliwa. Temporary runner file cleanup imeombwa.");
       try{await fetch(API+"/video/status?video_id="+encodeURIComponent(videoId),{method:"DELETE",cache:"no-store"})}catch{}
     }catch(e){setStatus("Photo animation haikukamilika: "+e.message)}
