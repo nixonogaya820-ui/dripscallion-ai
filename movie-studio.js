@@ -114,7 +114,9 @@
     $("dmVideo").disabled=!frames.length;
   }
   async function post(path,payload){
-    const r=await fetch(API+path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
+    const {data:{session}}=await supabaseClient.auth.getSession();
+    if(!session?.access_token)throw new Error("Please log in before generating movie clips.");
+    const r=await fetch(API+path,{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+session.access_token},body:JSON.stringify(payload)});
     const data=await r.json().catch(()=>({error:"Server returned an unreadable response."}));
     if(!r.ok)throw new Error(data.error||("Request failed ("+r.status+")."));
     return data;
@@ -308,7 +310,9 @@ Do not claim video has been rendered. Give a complete ending, no placeholders.`;
     const deadline=Date.now()+6*60*60*1000;
     while(Date.now()<deadline){
       await wait(10000);
-      const response=await fetch(API+"/movie/status?movie_id="+encodeURIComponent(movieId),{cache:"no-store"});
+      const {data:{session}}=await supabaseClient.auth.getSession();
+      if(!session?.access_token)throw new Error("Please log in again to check this movie job.");
+      const response=await fetch(API+"/movie/status?movie_id="+encodeURIComponent(movieId),{cache:"no-store",headers:{"Authorization":"Bearer "+session.access_token}});
       const data=await response.json().catch(()=>({error:"Movie status response was unreadable."}));
       if(!response.ok)throw new Error(data.error||("Movie status failed ("+response.status+")."));
       setStatus("Movie render: "+(data.status||"processing")+" · "+Number(data.completed_scenes||0)+"/"+Number(data.total_scenes||frames.length)+" scenes completed.");
