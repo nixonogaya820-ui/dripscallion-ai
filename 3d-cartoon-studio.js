@@ -137,5 +137,6 @@
   $("d3Species").onchange=()=>{if(THREE)build();say("Character type: "+$("d3Species").selectedOptions[0].textContent)};
   $("d3Skin").onchange=()=>{if(THREE)build()};["d3Face","d3Eyes","d3Hair","d3Accessory"].forEach(id=>$(id).onchange=()=>{if(THREE)build()});$("d3Style").onchange=()=>{if(THREE)build()};$("d3Color").onchange=()=>{if(THREE)build()};$("d3Motion").onchange=()=>say("Animation preview: "+$("d3Motion").selectedOptions[0].textContent);
   $("d3Reset").onclick=()=>{angle=0;zoom=5.6;if(camera)camera.position.set(0,1.1,zoom);say("View reset.")};
-  renderLibrary();\n  window.addEventListener("beforeunload",()=>cancelAnimationFrame(raf));
+  renderLibrary();
+  window.addEventListener("beforeunload",()=>cancelAnimationFrame(raf));
 })();
