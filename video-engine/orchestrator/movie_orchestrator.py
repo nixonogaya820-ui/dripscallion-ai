@@ -293,15 +293,14 @@ async def cleanup_old_files() -> None:
         while True:
             await asyncio.sleep(60)
             cutoff_now = time.time() - JOB_TTL
-            expired = []
+            expired_dirs = []
             async with lock:
                 for movie_id, job in list(jobs.items()):
                     if job.get("status") in {"completed", "failed"} and job.get("created_at", time.time()) < cutoff_now:
-                        expired.append(movie_id)
+                        expired_dirs.append(job.get("directory"))
                         jobs.pop(movie_id, None)
-            for movie_id in expired:
-                # Use the directory recorded in the in-memory job before removal.
-                # Startup cleanup above handles folders left by a previous process.
-                pass
+            for directory in expired_dirs:
+                if directory:
+                    shutil.rmtree(directory, ignore_errors=True)
 
     asyncio.create_task(expiry_loop())
