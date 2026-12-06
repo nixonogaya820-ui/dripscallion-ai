@@ -192,6 +192,20 @@ async function readLtxTextVideo(eventId) {
   const videoUrl = /^https?:\/\//i.test(rawUrl) ? rawUrl : new URL(rawUrl.startsWith("/") ? rawUrl : "/gradio_api/file=" + encodeURIComponent(rawUrl), LTX_SPACE_BASE).toString();
   return { status: "completed", url: videoUrl };
 }
+async function getMovieUserId(request) {
+  const authHeader = request.headers.get("Authorization") || "";
+  const accessToken = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
+  if (!accessToken || accessToken.length > 10000) return null;
+  try {
+    const response = await fetch("https://ftvprgacnbnvwmyoqbwz.supabase.co/auth/v1/user", {
+      headers: { "apikey": "sb_publishable_lQQg4hQqx8-Ix2gV0qaQ4A_ypKVsp7R", "Authorization": "Bearer " + accessToken, "Cache-Control": "no-store" }
+    });
+    if (!response.ok) return null;
+    const user = await response.json();
+    return typeof user?.id === "string" ? user.id : null;
+  } catch { return null; }
+}
+
 function jsonResponse(data, status, cors) {
   return new Response(JSON.stringify(data), {
     status,
@@ -576,6 +590,8 @@ export default {
     // Free Hugging Face LTX text-to-video queue. Prompts are sent to the public Space only after the user starts rendering.
     if (url.pathname === "/api/movie" && request.method === "POST") {
       if (!env.MOVIE_DB) return jsonResponse({ error: "Movie database is not configured." }, 503, cors);
+      const movieUserId = await getMovieUserId(request);
+      if (!movieUserId) return jsonResponse({ error: "Please log in before generating movie clips." }, 401, cors);
       let payload; try { payload = await request.json(); } catch { return jsonResponse({ error: "Invalid movie request." }, 400, cors); }
       const title = typeof payload?.title === "string" ? payload.title.trim().slice(0, 160) : "DRIPSCALLION Movie";
       if (!Array.isArray(payload?.scenes) || payload.scenes.length < 1 || payload.scenes.length > 6) return jsonResponse({ error: "Send between 1 and 6 scenes for this free GPU preview." }, 400, cors);
@@ -586,7 +602,7 @@ export default {
         scenes.push({ prompt, seconds: 3 });
       }
       try {
-        await env.MOVIE_DB.prepare("CREATE TABLE IF NOT EXISTS ltx_movie_jobs (movie_id TEXT PRIMARY KEY, title TEXT NOT NULL, scenes_json TEXT NOT NULL, scene_index INTEGER NOT NULL, event_id TEXT NOT NULL, video_urls_json TEXT NOT NULL, status TEXT NOT NULL, error TEXT, created_at TEXT NOT NULL)").run();
+        await env.MOVIE_DB.prepare("CREATE TABLE IF NOT EXISTS ltx_movie_jobs_v2 (movie_id TEXT PRIMARY KEY, user_id TEXT NOT NULL, title TEXT NOT NULL, scenes_json TEXT NOT NULL, scene_index INTEGER NOT NULL, event_id TEXT NOT NULL, video_urls_json TEXT NOT NULL, status TEXT NOT NULL, error TEXT, created_at TEXT NOT NULL)").run();
         const movieId = crypto.randomUUID();
         const eventId = await submitLtxTextVideo(scenes[0].prompt, scenes[0].seconds);
         await env.MOVIE_DB.prepare("INSERT INTO ltx_movie_jobs (movie_id,title,scenes_json,scene_index,event_id,video_urls_json,status,error,created_at) VALUES (?,?,?,?,?,?,?,?,?)").bind(movieId,title,JSON.stringify(scenes),0,eventId,"[]","processing",null,new Date().toISOString()).run();
@@ -596,11 +612,13 @@ export default {
 
     if (url.pathname === "/api/movie/status" && request.method === "GET") {
       if (!env.MOVIE_DB) return jsonResponse({ error: "Movie database is not configured." }, 503, cors);
+      const movieUserId = await getMovieUserId(request);
+      if (!movieUserId) return jsonResponse({ error: "Please log in to check this movie job." }, 401, cors);
       const movieId = url.searchParams.get("movie_id") || "";
       if (!/^[a-f0-9-]{36}$/i.test(movieId)) return jsonResponse({ error: "A valid movie ID is required." }, 400, cors);
       try {
         await env.MOVIE_DB.prepare("CREATE TABLE IF NOT EXISTS ltx_movie_jobs (movie_id TEXT PRIMARY KEY, title TEXT NOT NULL, scenes_json TEXT NOT NULL, scene_index INTEGER NOT NULL, event_id TEXT NOT NULL, video_urls_json TEXT NOT NULL, status TEXT NOT NULL, error TEXT, created_at TEXT NOT NULL)").run();
-        const row = await env.MOVIE_DB.prepare("SELECT * FROM ltx_movie_jobs WHERE movie_id = ?").bind(movieId).first();
+        const row = await env.MOVIE_DB.prepare("SELECT * FROM ltx_movie_jobs_v2 WHERE movie_id = ? AND user_id = ?").bind(movieId,movieUserId).first();
         if (!row) return jsonResponse({ error: "Movie job not found or expired." }, 404, cors);
         const scenes = JSON.parse(row.scenes_json || "[]");
         const videoUrls = JSON.parse(row.video_urls_json || "[]");
@@ -610,18 +628,18 @@ export default {
         catch (error) {
           const message = String(error?.message || error);
           if (/timeout|timed out|abort/i.test(message)) return jsonResponse({ status: "processing", completed_scenes: videoUrls.length, total_scenes: scenes.length }, 200, cors);
-          await env.MOVIE_DB.prepare("UPDATE ltx_movie_jobs SET status = ?, error = ? WHERE movie_id = ?").bind("failed",message.slice(0,500),movieId).run();
+          await env.MOVIE_DB.prepare("UPDATE ltx_movie_jobs_v2 SET status = ?, error = ? WHERE movie_id = ? AND user_id = ?").bind("failed",message.slice(0,500),movieId,movieUserId).run();
           return jsonResponse({ status: "failed", error: message.slice(0,500), completed_scenes: videoUrls.length, total_scenes: scenes.length }, 200, cors);
         }
         if (result.status !== "completed") return jsonResponse({ status: "processing", completed_scenes: videoUrls.length, total_scenes: scenes.length }, 200, cors);
         videoUrls.push(result.url);
         const nextIndex = Number(row.scene_index) + 1;
         if (nextIndex >= scenes.length) {
-          await env.MOVIE_DB.prepare("UPDATE ltx_movie_jobs SET video_urls_json = ?, status = ?, event_id = '' WHERE movie_id = ?").bind(JSON.stringify(videoUrls),"completed",movieId).run();
+          await env.MOVIE_DB.prepare("UPDATE ltx_movie_jobs_v2 SET video_urls_json = ?, status = ?, event_id = '' WHERE movie_id = ? AND user_id = ?").bind(JSON.stringify(videoUrls),"completed",movieId,movieUserId).run();
           return jsonResponse({ status: "completed", completed_scenes: videoUrls.length, total_scenes: scenes.length, video_urls: videoUrls }, 200, cors);
         }
         const nextEvent = await submitLtxTextVideo(scenes[nextIndex].prompt, scenes[nextIndex].seconds);
-        await env.MOVIE_DB.prepare("UPDATE ltx_movie_jobs SET video_urls_json = ?, scene_index = ?, event_id = ? WHERE movie_id = ?").bind(JSON.stringify(videoUrls),nextIndex,nextEvent,movieId).run();
+        await env.MOVIE_DB.prepare("UPDATE ltx_movie_jobs_v2 SET video_urls_json = ?, scene_index = ?, event_id = ? WHERE movie_id = ? AND user_id = ?").bind(JSON.stringify(videoUrls),nextIndex,nextEvent,movieId,movieUserId).run();
         return jsonResponse({ status: "processing", completed_scenes: videoUrls.length, total_scenes: scenes.length, video_urls: videoUrls }, 200, cors);
       } catch (error) { return jsonResponse({ error: error.message || "Could not read movie job status." }, 503, cors); }
     }
@@ -632,9 +650,11 @@ export default {
 
     if (url.pathname === "/api/movie" && request.method === "DELETE") {
       if (!env.MOVIE_DB) return jsonResponse({ error: "Movie database is not configured." }, 503, cors);
+      const movieUserId = await getMovieUserId(request);
+      if (!movieUserId) return jsonResponse({ error: "Please log in to delete this movie job." }, 401, cors);
       const movieId = url.searchParams.get("movie_id") || "";
       if (!/^[a-f0-9-]{36}$/i.test(movieId)) return jsonResponse({ error: "A valid movie ID is required." }, 400, cors);
-      try { await env.MOVIE_DB.prepare("DELETE FROM ltx_movie_jobs WHERE movie_id = ?").bind(movieId).run(); return jsonResponse({ deleted: true }, 200, cors); }
+      try { await env.MOVIE_DB.prepare("DELETE FROM ltx_movie_jobs_v2 WHERE movie_id = ? AND user_id = ?").bind(movieId,movieUserId).run(); return jsonResponse({ deleted: true }, 200, cors); }
       catch (error) { return jsonResponse({ error: error.message || "Movie cleanup failed." }, 503, cors); }
     }
 
