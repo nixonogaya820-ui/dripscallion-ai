@@ -52,7 +52,7 @@
       <div class="dm-actions">
         <button class="dm-btn dm-primary" id="dmGenerate" type="button">1. Create screenplay</button>
         <button class="dm-btn" id="dmFrames" type="button" disabled>2. Prepare scene references</button>
-        <button class="dm-btn" id="dmVideo" type="button" disabled>3. Generate real video scenes</button>
+        <button class="dm-btn" id="dmVideo" type="button" disabled>3. Render & assemble MP4 preview</button>
         <button class="dm-btn" id="dmSave" type="button" disabled>Save project</button>
         <button class="dm-btn" id="dmDownload" type="button" disabled>Download screenplay</button>
       </div>
@@ -60,7 +60,7 @@
       <div class="dm-output" id="dmOutput">
         <h3>Screenplay & production blueprint</h3><div class="dm-result" id="dmResult"></div>
         <h3 style="margin-top:16px">Scene references & generated video clips</h3><div class="dm-scenes" id="dmScenes"></div>
-        <div class="dm-note">Scene reference images are NOT video. Real moving clips are generated only by the DRIPSCALLION self-hosted video engine. No paid video API fallback is used.</div>
+        <div class="dm-note">Scene reference images are NOT video. The MP4 preview is assembled from rendered scenes by the DRIPSCALLION GPU orchestrator. Current director output is 6 scenes and the assembled preview is silent; this is not yet a 10–90 minute finished film.</div>
       </div>
       <div style="margin-top:18px;border-top:1px solid #2b3450;padding-top:12px"><h3 style="font-size:13px">Saved projects on this device</h3><div class="dm-projects" id="dmProjects"></div></div>
     </section>`;
@@ -196,27 +196,43 @@ Do NOT make the video prompt a still-image description, montage, slideshow or li
     }
     throw new Error("Video scene "+sceneNumber+" is taking too long. Check provider status later.");
   }
+  function wait(ms){return new Promise(resolve=>setTimeout(resolve,ms))}
+  async function waitForMovie(movieId){
+    const deadline=Date.now()+6*60*60*1000;
+    while(Date.now()<deadline){
+      await wait(10000);
+      const response=await fetch(API+"/movie/status?movie_id="+encodeURIComponent(movieId),{cache:"no-store"});
+      const data=await response.json().catch(()=>({error:"Movie status response was unreadable."}));
+      if(!response.ok)throw new Error(data.error||("Movie status failed ("+response.status+")."));
+      setStatus("Movie render: "+(data.status||"processing")+" · "+Number(data.completed_scenes||0)+"/"+Number(data.total_scenes||frames.length)+" scenes completed.");
+      if(data.status==="failed")throw new Error(data.error||"Movie rendering failed.");
+      if(data.status==="completed")return data;
+    }
+    throw new Error("Movie rendering is still running. Check the movie job status later.");
+  }
   $("dmVideo").addEventListener("click",async()=>{
     if(!frames.length||busy)return;
     busy=true;$("dmVideo").disabled=true;$("dmFrames").disabled=true;
+    let movieId=null;
     try{
-      setStatus("Checking DRIPSCALLION self-hosted video engine...");
-      const healthResponse=await fetch(API+"/health",{cache:"no-store"});
-      const health=await healthResponse.json().catch(()=>({}));
-      if(!healthResponse.ok)throw new Error(health.error||"Could not check video setup.");
-      if(health.features?.videoGeneration!==true){
-        throw new Error("DRIPSCALLION's own video engine is not connected yet. No external provider was called and no paid request was sent. The Movie Studio and scene workflow are ready; the owner-controlled inference engine still needs to be installed on compatible GPU hardware.");
-      }
-      for(let i=0;i<frames.length;i++){
-        if(frames[i].videoUrl)continue;
-        setStatus("Submitting real moving video scene "+(i+1)+" of "+frames.length+"...");
-        const request=await post("/video",{prompt:String(frames[i].prompt||frames[i].title).slice(0,5000),seconds:5});
-        if(!request.videoId)throw new Error("Video provider did not return a task ID for scene "+(i+1)+".");
-        await waitForVideo(request.videoId,i+1);
-      }
-      const ready=frames.filter(f=>f.videoUrl).length;
-      setStatus(ready+" real video clip(s) are ready. Play them in the scene gallery; download each clip from its player.");
-    }catch(e){setStatus("Real video generation stopped: "+e.message+". No slideshow was exported. Check that the video provider secret and API access are configured.");}
+      setStatus("Submitting prepared scenes to the DRIPSCALLION Movie Orchestrator...");
+      const submitted=await post("/movie",{title:latestTitle,scenes:frames.map(frame=>({prompt:String(frame.prompt||frame.title).slice(0,5000),seconds:6}))});
+      movieId=submitted.movieId;
+      if(!movieId)throw new Error("Movie Orchestrator did not return a movie ID.");
+      setStatus("Movie queued. GPU runners will render scenes concurrently and assemble one MP4.");
+      await waitForMovie(movieId);
+      const response=await fetch(API+"/movie/file?movie_id="+encodeURIComponent(movieId),{cache:"no-store"});
+      if(!response.ok){const data=await response.json().catch(()=>({}));throw new Error(data.error||("Final MP4 download failed ("+response.status+")."))}
+      const blob=await response.blob();
+      if(!blob.size)throw new Error("The final MP4 file is empty.");
+      download(safeName(latestTitle)+"-preview.mp4",blob);
+      setStatus("One MP4 preview downloaded. Current six-scene output is short and silent, not the selected full-length runtime.");
+      try{
+        const cleanup=await fetch(API+"/movie?movie_id="+encodeURIComponent(movieId),{method:"DELETE",cache:"no-store"});
+        if(cleanup.ok)setStatus("MP4 preview downloaded; temporary server files were deleted.");
+        else setStatus("MP4 preview downloaded. Server expiry cleanup will remove the temporary copy.");
+      }catch{setStatus("MP4 preview downloaded. Server expiry cleanup will remove the temporary copy.");}
+    }catch(e){setStatus("Movie render stopped: "+e.message)}
     finally{busy=false;$("dmVideo").disabled=!frames.length;$("dmFrames").disabled=!latest}
   });
   $("dmSave").addEventListener("click",()=>{
