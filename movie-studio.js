@@ -54,8 +54,8 @@
         <div class="dm-field full"><label for="dmSetting">MOVIE SETTING / COUNTRY</label><input id="dmSetting" placeholder="e.g. Kenya, London, New York, fictional world, or multiple countries"></div>
         <div class="dm-field"><label for="dmLook">VISUAL STYLE</label><select id="dmLook"><option>Cinematic realistic</option><option>Hollywood action</option><option>Photorealistic drama</option><option>Clean 2D cartoon animation</option><option>Cinematic 3D animation (original characters)</option><option>Anime</option><option>Fantasy cinematic</option><option>Documentary realism</option></select></div>
         <div class="dm-animation-box">
-          <h3>🎞️ Animation & Photo-to-Animation — ndani ya Movie Studio</h3>
-          <div class="dm-animation-help">Tengeneza cartoon ya 2D/3D au animate picha uliyo-upload. Picha hutumika kama first-frame reference; prompt inaelekeza movement inayotokea baada ya hapo.</div>
+          <h3>🎞️ OPTIONAL: Photo-to-Video</h3>
+          <div class="dm-animation-help">Hii ni option ya ziada tu. Kwa kutengeneza video kutoka kwenye maandishi, usi-upload picha; andika story yako kisha tumia hatua za video zilizo chini.</div>
           <div class="dm-photo-row">
             <div class="dm-field"><label for="dmPhotoInput">UPLOAD PICTURE (JPG / PNG / WEBP, max 5 MB)</label><input id="dmPhotoInput" type="file" accept="image/jpeg,image/png,image/webp"><img id="dmPhotoPreview" class="dm-photo-preview" alt="Uploaded animation reference"></div>
             <div class="dm-field"><label for="dmPhotoMotion">WHAT SHOULD HAPPEN IN THE ANIMATION?</label><textarea id="dmPhotoMotion" placeholder="Example: The person turns naturally, smiles, waves at the camera; hair and clothes move gently in the breeze. Keep the same identity and outfit."></textarea><div class="dm-actions"><button class="dm-btn dm-primary" id="dmAnimatePhoto" type="button" disabled>Animate uploaded picture</button><button class="dm-btn" id="dmClearPhoto" type="button">Remove picture</button></div></div>
@@ -67,16 +67,16 @@
       </div>
       <div class="dm-actions">
         <button class="dm-btn dm-primary" id="dmGenerate" type="button">1. Create screenplay</button>
-        <button class="dm-btn" id="dmFrames" type="button" disabled>2. Prepare scene references</button>
-        <button class="dm-btn" id="dmVideo" type="button" disabled>3. Render & assemble MP4 preview</button>
+        <button class="dm-btn" id="dmFrames" type="button" disabled>2. Prepare video scenes (text only)</button>
+        <button class="dm-btn" id="dmVideo" type="button" disabled>3. Generate & assemble MP4 video</button>
         <button class="dm-btn" id="dmSave" type="button" disabled>Save project</button>
         <button class="dm-btn" id="dmDownload" type="button" disabled>Download screenplay</button>
       </div>
       <div class="dm-status" id="dmStatus" aria-live="polite"></div>
       <div class="dm-output" id="dmOutput">
         <h3>Screenplay & production blueprint</h3><div class="dm-result" id="dmResult"></div>
-        <h3 style="margin-top:16px">Scene references & generated video clips</h3><div class="dm-scenes" id="dmScenes"></div>
-        <div class="dm-note">Scene reference images are NOT video. The MP4 preview is assembled from rendered scenes by the DRIPSCALLION GPU orchestrator. Current director output is 6 scenes and the assembled preview is silent; this is not yet a 10–90 minute finished film.</div>
+        <h3 style="margin-top:16px">Text-to-video scenes & generated video clips</h3><div class="dm-scenes" id="dmScenes"></div>
+        <div class="dm-note">Scene prompts huenda moja kwa moja kwa video renderer bila kutengeneza picha za reference. Urefu wa preview hutegemea uwezo wa GPU orchestrator; screenplay ya dakika 10–90 si ahadi ya movie kamili iliyokwisha-renderiwa.</div>
       </div>
       <div style="margin-top:18px;border-top:1px solid #2b3450;padding-top:12px"><h3 style="font-size:13px">Saved projects on this device</h3><div class="dm-projects" id="dmProjects"></div></div>
     </section>`;
@@ -97,7 +97,20 @@
   }
   function renderFrames(){
     const box=$("dmScenes");box.innerHTML="";
-    frames.forEach((f,i)=>{const card=document.createElement("div");card.className="dm-scene";const title=document.createElement("strong");title.textContent=(i+1)+". "+(f.title||"Scene");card.append(title);if(f.videoUrl){const video=document.createElement("video");video.src=f.videoUrl;video.controls=true;video.playsInline=true;video.preload="metadata";video.style.cssText="display:block;width:100%;aspect-ratio:16/9;background:#000;border-radius:7px;margin-top:7px";const downloadButton=document.createElement("button");downloadButton.type="button";downloadButton.className="dm-clip-download";downloadButton.textContent="Download video clip";downloadButton.addEventListener("click",()=>downloadVideoClip(f,downloadButton));card.append(video,downloadButton)}else{const img=document.createElement("img");img.src=f.image;img.alt=f.title||("Scene "+(i+1));card.append(img)}box.appendChild(card)})
+    frames.forEach((f,i)=>{
+      const card=document.createElement("div");card.className="dm-scene";
+      const title=document.createElement("strong");title.textContent=(i+1)+". "+(f.title||"Scene");card.append(title);
+      if(f.videoUrl){
+        const video=document.createElement("video");video.src=f.videoUrl;video.controls=true;video.playsInline=true;video.preload="metadata";video.style.cssText="display:block;width:100%;aspect-ratio:16/9;background:#000;border-radius:7px;margin-top:7px";
+        const downloadButton=document.createElement("button");downloadButton.type="button";downloadButton.className="dm-clip-download";downloadButton.textContent="Download video clip";downloadButton.addEventListener("click",()=>downloadVideoClip(f,downloadButton));card.append(video,downloadButton);
+      }else if(f.image){
+        const img=document.createElement("img");img.src=f.image;img.alt=f.title||("Scene "+(i+1));card.append(img);
+      }else{
+        const preview=document.createElement("div");preview.style.cssText="font-size:10px;line-height:1.5;color:#c7cbe0;margin-top:7px;max-height:100px;overflow:auto";
+        preview.textContent=String(f.prompt||"Text-to-video scene ready.").slice(0,420);card.append(preview);
+      }
+      box.appendChild(card);
+    });
     $("dmVideo").disabled=!frames.length;
   }
   async function post(path,payload){
@@ -170,41 +183,36 @@ Do not claim video has been rendered. Give a complete ending, no placeholders.`;
       const data=await post("/chat",{message:prompt});latest=String(data.response||"").trim();if(!latest)throw new Error("AI haikurudisha screenplay.");
       latestTitle=(latest.match(/(?:MOVIE TITLE|TITLE)\s*[:：#* ]+([^\n]+)/i)||[])[1]?.replace(/[*#]/g,"").trim()||"DRIPSCALLION Movie";
       $("dmResult").textContent=latest;$("dmOutput").classList.add("show");$("dmFrames").disabled=false;$("dmSave").disabled=false;$("dmDownload").disabled=false;
-      setStatus("Screenplay imekamilika. Hatua inayofuata ni kuandaa scene references kwa video generation.");
+      setStatus("Screenplay imekamilika. Andaa scene prompts za text-to-video; huhitaji kupakia picha.");
     }catch(e){setStatus("Hitilafu: "+e.message)}
     finally{busy=false;$("dmGenerate").disabled=false}
   });
   $("dmFrames").addEventListener("click",async()=>{
-    if(!latest||busy)return;busy=true;$("dmFrames").disabled=true;$("dmVideo").disabled=true;frames=[];
+    if(!latest||busy)return;
+    busy=true;$("dmFrames").disabled=true;$("dmVideo").disabled=true;frames=[];
     try{
-      setStatus("AI inatengeneza scene prompts...");
-      const prompt=`Convert this screenplay into a production-ready scene list. Return ONLY valid JSON (no Markdown fences): an array of exactly 6 objects. Every object MUST contain:
+      setStatus("Director AI inaandaa scene prompts za video. Hakuna picha inayohitajika...");
+      const prompt=`Convert this screenplay into a production-ready TEXT-TO-VIDEO scene list. Return ONLY valid JSON (no Markdown fences): an array of exactly 6 objects. Every object MUST contain:
 - "scene_id": stable ID such as "scene_001"
 - "title": short scene title
-- "reference_frame_prompt": one 16:9 cinematic frozen-frame description matching the selected visual style for image reference only
-- "video_action_prompt": a separate prompt for a continuous 6-second live-action video, with visible actions from start to finish, named character movement, interactions, facial/gesture acting, moving environment, camera movement and temporal progression
+- "video_action_prompt": a detailed prompt for a continuous 6-second video generated directly from text, with visible actions from start to finish, named character movement, interactions, facial/gesture acting, moving environment, camera movement and temporal progression
 - "character_ids": array of stable character IDs
 - "audio_cues": object with "dialogue", "ambience", "music", and "sound_effects" arrays
-Do NOT make the video prompt a still-image description, montage, slideshow or list of unrelated shots. Describe one continuous event with a clear beginning, middle and end. For Clean 2D cartoon animation, specify polished 2D animation, consistent original human/animal character designs, clean linework, expressive face acting, layered backgrounds and smooth movement. For Cinematic 3D animation, specify 3D CGI feature-animation rendering, detailed modeled environments, expressive character animation, physically coherent body mechanics, cloth/hair/fur motion, cinematic lighting and camera language in both prompts. Preserve each character's face, hairstyle, clothing, voice identity and props across scenes. Speech and physical movement speeds are separate. No text or captions inside visuals. Do not invent dialogue absent from screenplay. SCREENPLAY:\n${latest.slice(0,14000)}`;
+Do NOT require, request, or refer to an uploaded image, reference image, first frame, or still image. The video engine must create the scene visuals from the text prompt alone. Do NOT make the video prompt a still-image description, montage, slideshow or list of unrelated shots. Describe one continuous event with a clear beginning, middle and end. For Clean 2D cartoon animation, specify polished 2D animation, consistent original human/animal character designs, clean linework, expressive face acting, layered backgrounds and smooth movement. For Cinematic 3D animation, specify 3D CGI feature-animation rendering, detailed modeled environments, expressive character animation, physically coherent body mechanics, cloth/hair/fur motion, cinematic lighting and camera language. Preserve each character's face, hairstyle, clothing, voice identity and props across scenes. Speech and physical movement speeds are separate. No text or captions inside visuals. Do not invent dialogue absent from screenplay. SCREENPLAY:
+${latest.slice(0,14000)}`;
       const plan=await post("/chat",{message:prompt});
-      let raw=String(plan.response||"").trim().replace(/^\`\`\`(?:json)?/i,"").replace(/\`\`\`$/,"").trim();
-      const parsed=JSON.parse(raw);if(!Array.isArray(parsed)||parsed.length!==6)throw new Error("Director Engine ilitarajia scene 6 katika JSON sahihi.");
-      const scenes=parsed.map((scene,i)=>{
-        const still=String(scene.reference_frame_prompt||scene.prompt||"").trim();
+      let raw=String(plan.response||"").trim().replace(/^```(?:json)?/i,"").replace(/```$/,"").trim();
+      const parsed=JSON.parse(raw);
+      if(!Array.isArray(parsed)||parsed.length!==6)throw new Error("Director Engine ilitarajia scene 6 katika JSON sahihi.");
+      frames=parsed.map((scene,i)=>{
         const motion=String(scene.video_action_prompt||scene.video_prompt||"").trim();
-        if(!still||!motion)throw new Error("Scene "+(i+1)+" haina reference-frame prompt au video-action prompt.");
-        return {sceneId:String(scene.scene_id||("scene_"+String(i+1).padStart(3,"0"))),title:String(scene.title||("Scene "+(i+1))),stillPrompt:still,motionPrompt:motion,characterIds:Array.isArray(scene.character_ids)?scene.character_ids.map(String):[],audioCues:scene.audio_cues&&typeof scene.audio_cues==="object"?scene.audio_cues:{},};
+        if(!motion)throw new Error("Scene "+(i+1)+" haina video-action prompt.");
+        return {sceneId:String(scene.scene_id||("scene_"+String(i+1).padStart(3,"0")),title:String(scene.title||("Scene "+(i+1))),prompt:motion,characterIds:Array.isArray(scene.character_ids)?scene.character_ids.map(String):[],audioCues:scene.audio_cues&&typeof scene.audio_cues==="object"?scene.audio_cues:{}};
       });
-      for(let i=0;i<scenes.length;i++){
-        setStatus("Inatengeneza picha ya reference ya scene "+(i+1)+" kati ya "+scenes.length+"...");
-        const img=await post("/image",{prompt:scenes[i].stillPrompt.slice(0,2000),steps:4});
-        if(!img.image)throw new Error("Picha ya reference ya scene "+(i+1)+" haikurudi.");
-        frames.push({sceneId:scenes[i].sceneId,title:scenes[i].title,prompt:scenes[i].motionPrompt,stillPrompt:scenes[i].stillPrompt,characterIds:scenes[i].characterIds,audioCues:scenes[i].audioCues,image:img.image});
-        renderFrames();
-      }
-      setStatus("Scene reference "+frames.length+" zimeandaliwa. Bado si video. Bonyeza Generate real video scenes ili kuomba moving clips.");
+      renderFrames();
+      setStatus("Scene 6 zimeandaliwa kwa TEXT-TO-VIDEO. Hakuna picha iliyotengenezwa wala kuhitajika. Bonyeza Generate video scenes.");
       $("dmSave").disabled=false;
-    }catch(e){setStatus("Scene generation imesimama: "+e.message+" Unaweza kujaribu tena; scenes zilizokamilika zimehifadhiwa kwenye ukurasa huu.");}
+    }catch(e){frames=[];renderFrames();setStatus("Scene preparation imesimama: "+e.message)}
     finally{busy=false;$("dmFrames").disabled=!latest}
   });
   async function downloadVideoClip(frame,button){
@@ -284,7 +292,7 @@ Do NOT make the video prompt a still-image description, montage, slideshow or li
       const submitted=await post("/movie",{title:latestTitle,scenes:frames.map(frame=>({prompt:String(frame.prompt||frame.title).slice(0,5000),seconds:6}))});
       movieId=submitted.movieId;
       if(!movieId)throw new Error("Movie Orchestrator did not return a movie ID.");
-      setStatus("Movie queued. GPU runners will render scenes concurrently and assemble one MP4.");
+      setStatus("Movie queued. GPU runners will generate scenes directly from text prompts and assemble one MP4.");
       await waitForMovie(movieId);
       const response=await fetch(API+"/movie/file?movie_id="+encodeURIComponent(movieId),{cache:"no-store"});
       if(!response.ok){const data=await response.json().catch(()=>({}));throw new Error(data.error||("Final MP4 download failed ("+response.status+")."))}
