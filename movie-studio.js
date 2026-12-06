@@ -207,7 +207,7 @@ ${latest.slice(0,14000)}`;
       frames=parsed.map((scene,i)=>{
         const motion=String(scene.video_action_prompt||scene.video_prompt||"").trim();
         if(!motion)throw new Error("Scene "+(i+1)+" haina video-action prompt.");
-        return {sceneId:String(scene.scene_id||("scene_"+String(i+1).padStart(3,"0")),title:String(scene.title||("Scene "+(i+1))),prompt:motion,characterIds:Array.isArray(scene.character_ids)?scene.character_ids.map(String):[],audioCues:scene.audio_cues&&typeof scene.audio_cues==="object"?scene.audio_cues:{}};
+        return {sceneId:String(scene.scene_id||("scene_"+String(i+1).padStart(3,"0"))),title:String(scene.title||("Scene "+(i+1))),prompt:motion,characterIds:Array.isArray(scene.character_ids)?scene.character_ids.map(String):[],audioCues:scene.audio_cues&&typeof scene.audio_cues==="object"?scene.audio_cues:{}};
       });
       renderFrames();
       setStatus("Scene 6 zimeandaliwa kwa TEXT-TO-VIDEO. Hakuna picha iliyotengenezwa wala kuhitajika. Bonyeza Generate video scenes.");
