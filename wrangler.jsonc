@@ -8,6 +8,11 @@
   },
   "d1_databases": [
     {
+      "binding": "CHAT_DB",
+      "database_name": "dripscallion-ai-db",
+      "database_id": "9f13e32f-5a58-4ca8-bebb-b95d04959887"
+    },
+    {
       "binding": "MOVIE_DB",
       "database_name": "dripscallion-movie-db",
       "database_id": "a3bec6e3-554c-42ba-8679-cc70096255e4"
