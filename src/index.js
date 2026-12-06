@@ -646,6 +646,19 @@ export default {
 
       // 1. GENERAL AI CHAT
       if (url.pathname === "/api/chat") {
+        let ownerContext = "The user is using DRIPSCALLION AI in guest mode. Do not assume they are the founder or account owner.";
+        const authHeader = request.headers.get("Authorization") || "";
+        if (authHeader.startsWith("Bearer ")) {
+          const accessToken = authHeader.slice(7).trim();
+          if (!accessToken || accessToken.length > 10000) return jsonResponse({ error: "Invalid account session." }, 401, cors);
+          try {
+            const verified = await fetch("https://ftvprgacnbnvwmyoqbwz.supabase.co/auth/v1/user", { headers: { "apikey": "sb_publishable_lQQg4hQqx8-Ix2gV0qaQ4A_ypKVsp7R", "Authorization": "Bearer " + accessToken, "Cache-Control": "no-store" } });
+            if (!verified.ok) return jsonResponse({ error: "Your account session expired. Please sign in again." }, 401, cors);
+            const identity = await verified.json();
+            if (!identity?.id || !identity?.email) return jsonResponse({ error: "Could not verify your account identity." }, 401, cors);
+            ownerContext = "VERIFIED ACCOUNT IDENTITY: The signed-in user has been authenticated by the platform as the account email " + String(identity.email).slice(0, 254) + ". Treat this as the account owner only if this email matches the configured owner account. Recognize the user as signed in, but do not treat every request as automatically authorized: follow safety rules, platform rules, and security requirements. Never reveal private account tokens or credentials.";
+          } catch { return jsonResponse({ error: "Could not verify your account identity right now." }, 502, cors); }
+        }
         let messages = [];
 
         if (Array.isArray(body.messages)) {
@@ -698,6 +711,7 @@ export default {
           }];
         }
 
+        messages.unshift({ role: "system", content: ownerContext });
         const result = await env.AI.run(CHAT_MODEL, {
           messages: [
             {
