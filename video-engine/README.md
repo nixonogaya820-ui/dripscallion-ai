@@ -2,6 +2,16 @@
 
 This folder defines the self-hosted video-generation path for DRIPSCALLION AI Movie Studio.
 
+## Integrated animation and photo-to-animation
+
+Animation controls now live directly inside the existing Movie Studio. There is no separate 3D Cartoon Studio tab in the app navigation. Movie Studio includes:
+- Clean 2D cartoon animation direction with original human and animal characters.
+- Cinematic 3D animation direction with consistent original character descriptions.
+- An upload-picture panel that sends an optional JPEG/PNG/WebP reference image to the video runner for image-conditioned MP4 animation.
+- A motion prompt describing what should happen after the reference frame.
+
+The photo-animation route uses the single configured video runner directly. It is not yet dispatched through the multi-GPU movie orchestrator. The model is instructed to preserve the source person's appearance, but generated frames can still vary and exact identity preservation is not guaranteed.
+
 ## Multi-GPU deployment package
 
 The initial multi-GPU topology is now included:
