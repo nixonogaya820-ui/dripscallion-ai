@@ -120,7 +120,7 @@
   $("dmAnimatePhoto").addEventListener("click",async()=>{
     if(!animationPhoto||busy)return;
     const motion=$("dmPhotoMotion").value.trim()||"The subject makes a small natural movement, looks toward the camera and gently smiles. Preserve the same identity, face, hairstyle, clothing and scene composition.";
-    busy=true;$("dmAnimatePhoto").disabled=true;
+    busy=true;$("dmAnimatePhoto").disabled=true;frames=[];renderFrames();
     let videoId=null;
     try{
       setStatus("Submitting your reference picture to the connected DRIPSCALLION GPU runner...");
@@ -137,7 +137,6 @@
       download(safeName(animationPhotoName.replace(/\\.[^.]+$/,"")||"dripscallion-photo-animation")+".mp4",blob);
       setStatus("Photo animation MP4 imepakuliwa. Temporary runner file cleanup imeombwa.");
       try{await fetch(API+"/video/status?video_id="+encodeURIComponent(videoId),{method:"DELETE",cache:"no-store"})}catch{}
-      frames=[];
     }catch(e){setStatus("Photo animation haikukamilika: "+e.message)}
     finally{busy=false;$("dmAnimatePhoto").disabled=!animationPhoto}
   });
