@@ -311,6 +311,57 @@ export default {
       }, 403, cors);
     }
 
+    // Account-owned chat history stored in the dedicated Cloudflare D1 database.
+    if (url.pathname === "/api/chats") {
+      if (!env.CHAT_DB) return jsonResponse({ error: "Chat database is not configured." }, 503, cors);
+      const authHeader = request.headers.get("Authorization") || "";
+      const accessToken = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
+      if (!accessToken || accessToken.length > 10000) return jsonResponse({ error: "Please log in to sync chat history." }, 401, cors);
+      let authResponse;
+      try {
+        authResponse = await fetch("https://ftvprgacnbnvwmyoqbwz.supabase.co/auth/v1/user", {
+          headers: { "apikey": "sb_publishable_lQQg4hQqx8-Ix2gV0qaQ4A_ypKVsp7R", "Authorization": "Bearer " + accessToken, "Cache-Control": "no-store" }
+        });
+      } catch { return jsonResponse({ error: "Could not verify your account session." }, 502, cors); }
+      if (!authResponse.ok) return jsonResponse({ error: "Your login session is invalid or expired. Please log in again." }, 401, cors);
+      const authUser = await authResponse.json().catch(() => null);
+      const userId = authUser?.id;
+      if (!userId) return jsonResponse({ error: "Could not identify the signed-in account." }, 401, cors);
+
+      try {
+        if (request.method === "GET") {
+          const result = await env.CHAT_DB.prepare("SELECT id, title, messages, created_at, updated_at FROM chats WHERE user_id = ? ORDER BY updated_at DESC LIMIT 500").bind(userId).all();
+          return jsonResponse({ chats: result.results || [] }, 200, cors);
+        }
+        if (request.method === "POST") {
+          let payload;
+          try { payload = await request.json(); } catch { return jsonResponse({ error: "Invalid chat data." }, 400, cors); }
+          const id = typeof payload.id === "string" ? payload.id : "";
+          const title = typeof payload.title === "string" ? payload.title.trim().slice(0, 120) : "New chat";
+          const messages = payload.messages;
+          if (!/^[a-zA-Z0-9-]{16,80}$/.test(id) || !Array.isArray(messages) || messages.length > 2000) return jsonResponse({ error: "Invalid conversation data." }, 400, cors);
+          const serialized = JSON.stringify(messages);
+          if (serialized.length > 1500000) return jsonResponse({ error: "This conversation is too large to sync." }, 413, cors);
+          const now = new Date().toISOString();
+          const createdAt = typeof payload.created_at === "string" ? payload.created_at.slice(0, 40) : now;
+          const updatedAt = typeof payload.updated_at === "string" ? payload.updated_at.slice(0, 40) : now;
+          await env.CHAT_DB.prepare("INSERT INTO chats (id,user_id,title,messages,created_at,updated_at) VALUES (?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET title=excluded.title,messages=excluded.messages,updated_at=excluded.updated_at WHERE chats.user_id=excluded.user_id")
+            .bind(id, userId, title, serialized, createdAt, updatedAt).run();
+          return jsonResponse({ saved: true, id }, 200, cors);
+        }
+        if (request.method === "DELETE") {
+          const id = url.searchParams.get("id") || "";
+          if (!/^[a-zA-Z0-9-]{16,80}$/.test(id)) return jsonResponse({ error: "A valid chat ID is required." }, 400, cors);
+          await env.CHAT_DB.prepare("DELETE FROM chats WHERE id = ? AND user_id = ?").bind(id, userId).run();
+          return jsonResponse({ deleted: true }, 200, cors);
+        }
+        return jsonResponse({ error: "Method not allowed." }, 405, cors);
+      } catch (error) {
+        console.error("Cloud chat database error:", error);
+        return jsonResponse({ error: "Could not sync chat history. Please try again." }, 500, cors);
+      }
+    }
+
     // HEALTH CHECK
     if (
       url.pathname === "/api/health" &&
