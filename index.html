@@ -58,6 +58,7 @@
     <small>Create complete cinematic movies</small>
   </span>
 </button>
+        <button class="tool-button" id="cartoon3DButton" type="button"><span class="tool-icon">🧊</span><span><strong>3D Cartoon Studio</strong><small>Build and preview animated 3D characters</small></span></button>
         <input id="fileInput" type="file" hidden multiple accept="image/jpeg,image/png,image/webp,.pdf,.docx,.txt,.md,.csv,.xlsx,.xls,.xlsm,.xlsb,.et,.odt,.ods,.html,.htm,.xml,.numbers">
       </div>
       <div class="photo-mode-panel" id="photoModePanel">
@@ -226,5 +227,6 @@ startApp();
 if("serviceWorker"in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("/service-worker.js").then(()=>console.log("DRIPSCALLION AI service worker ready")).catch(e=>console.error("Service worker registration failed:",e)));
 </script>
   <script src="/movie-studio.js" defer></script>
+  <script src="/3d-cartoon-studio.js" defer></script>
 </body>
 </html>
