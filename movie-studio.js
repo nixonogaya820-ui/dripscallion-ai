@@ -236,16 +236,30 @@ Do NOT make the video prompt a still-image description, montage, slideshow or li
   }
   function wait(ms){return new Promise(resolve=>setTimeout(resolve,ms))}
   async function waitForVideo(videoId,sceneNumber){
-    const deadline=Date.now()+15*60*1000;
+    const deadline=Date.now()+20*60*1000;
+    let connectionFailures=0;
     while(Date.now()<deadline){
       await wait(8000);
-      const data=await getVideoStatus(videoId);
+      let data;
+      try{
+        data=await getVideoStatus(videoId);
+        connectionFailures=0;
+      }catch(error){
+        const message=String(error?.message||error||"");
+        const transient=error instanceof TypeError||/network|connection|fetch|timeout|timed out|temporar|502|503|504/i.test(message);
+        if(!transient)throw error;
+        connectionFailures++;
+        if(connectionFailures>8)throw new Error("Video job "+videoId+" ilitumwa, lakini connection imekatika mara nyingi. Job inaweza bado kuwa inaendelea; jaribu kuangalia status tena badala ya kutuma picha upya.");
+        setStatus("Connection imekatika kwa muda. Video job bado inafuatiliwa; najaribu kuunganisha tena ("+connectionFailures+"/8)...");
+        await wait(Math.min(30000,5000*connectionFailures));
+        continue;
+      }
       const state=String(data.status||"processing").toLowerCase();
       if(data.url){if(!frames[sceneNumber-1])frames[sceneNumber-1]={title:"Uploaded picture animation"};frames[sceneNumber-1].videoUrl=data.url;frames[sceneNumber-1].videoId=videoId;renderFrames();return data.url;}
       if(["failed","error","cancelled","canceled"].includes(state))throw new Error("Video scene "+sceneNumber+" failed: "+(data.error||state));
       setStatus("Video scene "+sceneNumber+": "+state+"...");
     }
-    throw new Error("Video scene "+sceneNumber+" is taking too long. Check provider status later.");
+    throw new Error("Video scene "+sceneNumber+" is taking too long. Job ID: "+videoId+". Check provider status later.");
   }
   function wait(ms){return new Promise(resolve=>setTimeout(resolve,ms))}
   async function waitForMovie(movieId){
