@@ -130,7 +130,7 @@ def run_generation(job_id: str) -> None:
                 jobs[job_id]["status"] = "completed"
                 jobs[job_id]["finished_at"] = time.time()
                 jobs[job_id]["url"] = public_video_url(job_id, job["file_token"])
-                jobs[job_id]["model"] = "Wan2.2-TI2V-5B (text-to-video)"
+                jobs[job_id]["model"] = "Wan2.2-TI2V-5B (image-to-video)" if image_path else "Wan2.2-TI2V-5B (text-to-video)"
     except subprocess.TimeoutExpired:
         with jobs_lock:
             if job_id in jobs:
@@ -153,7 +153,7 @@ def remove_job(job_id: str) -> bool:
         jobs.pop(job_id, None)
     if not job:
         return False
-    for key in ("output_path",):
+    for key in ("output_path", "image_path"):
         try:
             Path(job[key]).unlink(missing_ok=True)
         except Exception:
@@ -255,7 +255,7 @@ def create_job(payload: VideoJobRequest, background: BackgroundTasks, authorizat
     with jobs_lock:
         jobs[job_id] = record
     background.add_task(run_generation, job_id)
-    return {"job_id": job_id, "status": "queued", "model": "Wan2.2-TI2V-5B (text-to-video)"}
+    return {"job_id": job_id, "status": "queued", "model": "Wan2.2-TI2V-5B (image-to-video)" if image_path else "Wan2.2-TI2V-5B (text-to-video)"}
 
 
 @app.get("/v1/video/jobs/{job_id}")
