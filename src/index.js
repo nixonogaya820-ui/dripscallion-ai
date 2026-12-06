@@ -154,6 +154,44 @@ If the user requests clothing changes, change the clothing without redesigning t
 If the user requests skin improvement, make only subtle, realistic improvements while retaining natural skin texture.
 `;
 
+
+const LTX_SPACE_BASE = "https://lightricks-ltx-video-distilled.hf.space";
+
+async function submitLtxTextVideo(prompt, seconds) {
+  const data = [String(prompt).slice(0, 5000), "blurry, distorted, flicker, warped anatomy, low quality, watermark", "", "", 512, 704, "text-to-video", Math.min(8.5, Math.max(2, Number(seconds) || 3)), 9, 42, true, 3, true];
+  const response = await fetch(LTX_SPACE_BASE + "/gradio_api/call/text_to_video", {
+    method: "POST", headers: { "Content-Type": "application/json", "Accept": "application/json" },
+    body: JSON.stringify({ data }), redirect: "follow", signal: AbortSignal.timeout(60000)
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok || typeof result.event_id !== "string" || !result.event_id) throw new Error(result.error || result.detail || "LTX Video Space haikupokea ombi. Inaweza kuwa busy au ZeroGPU quota imeisha.");
+  return result.event_id;
+}
+
+async function readLtxTextVideo(eventId) {
+  const response = await fetch(LTX_SPACE_BASE + "/gradio_api/call/text_to_video/" + encodeURIComponent(eventId), {
+    headers: { "Accept": "text/event-stream", "Cache-Control": "no-store" }, redirect: "follow", signal: AbortSignal.timeout(25000)
+  });
+  if (!response.ok) throw new Error("LTX status request failed (HTTP " + response.status + ").");
+  const raw = await response.text();
+  let completed = null, failure = null;
+  for (const block of raw.split(/\r?\n\r?\n/)) {
+    const eventName = (block.match(/^event:\s*(.+)$/m) || [])[1]?.trim();
+    const dataText = (block.match(/^data:\s*(.+)$/m) || [])[1];
+    if (!dataText) continue;
+    if (eventName === "complete") completed = dataText;
+    if (eventName === "error") failure = dataText;
+  }
+  if (failure && !completed) throw new Error(String(failure).slice(0, 400));
+  if (!completed) return { status: "processing" };
+  const payload = JSON.parse(completed);
+  const output = Array.isArray(payload) ? payload[0] : payload;
+  const file = output?.video || output;
+  const rawUrl = file?.url || file?.path || (typeof output === "string" ? output : "");
+  if (!rawUrl) throw new Error("LTX completed but returned no video file.");
+  const videoUrl = /^https?:\/\//i.test(rawUrl) ? rawUrl : new URL(rawUrl.startsWith("/") ? rawUrl : "/gradio_api/file=" + encodeURIComponent(rawUrl), LTX_SPACE_BASE).toString();
+  return { status: "completed", url: videoUrl };
+}
 function jsonResponse(data, status, cors) {
   return new Response(JSON.stringify(data), {
     status,
@@ -535,93 +573,69 @@ export default {
       }
     }
 
-    // Complete-movie orchestration proxy. GPU endpoints and bearer tokens stay server-side.
-    const movieBase = env.MOVIE_ORCHESTRATOR_URL;
-    const movieHeaders = {};
-    if (env.MOVIE_ORCHESTRATOR_TOKEN) movieHeaders.Authorization = "Bearer " + env.MOVIE_ORCHESTRATOR_TOKEN;
-    const validMovieId = value => typeof value === "string" && value.length <= 120 && /^[a-f0-9-]+$/i.test(value);
-
-    if (url.pathname === "/api/movie/health" && request.method === "GET") {
-      if (!movieBase || !env.MOVIE_ORCHESTRATOR_TOKEN) return jsonResponse({ ready: false, error: "Movie Orchestrator URL/token are not configured." }, 503, cors);
+    // Free Hugging Face LTX text-to-video queue. Prompts are sent to the public Space only after the user starts rendering.
+    if (url.pathname === "/api/movie" && request.method === "POST") {
+      if (!env.MOVIE_DB) return jsonResponse({ error: "Movie database is not configured." }, 503, cors);
+      let payload; try { payload = await request.json(); } catch { return jsonResponse({ error: "Invalid movie request." }, 400, cors); }
+      const title = typeof payload?.title === "string" ? payload.title.trim().slice(0, 160) : "DRIPSCALLION Movie";
+      if (!Array.isArray(payload?.scenes) || payload.scenes.length < 1 || payload.scenes.length > 6) return jsonResponse({ error: "Send between 1 and 6 scenes for this free GPU preview." }, 400, cors);
+      const scenes = [];
+      for (const scene of payload.scenes) {
+        const prompt = typeof scene?.prompt === "string" ? scene.prompt.trim() : "";
+        if (!prompt || prompt.length > 5000) return jsonResponse({ error: "Each scene needs a prompt (max 5000 characters)." }, 400, cors);
+        scenes.push({ prompt, seconds: 3 });
+      }
       try {
-        const base = new URL(movieBase);
-        if (base.protocol !== "https:") throw new Error("Movie Orchestrator must use HTTPS.");
-        const upstream = await fetch(new URL("/health", base), { headers: { "Cache-Control": "no-store" }, redirect: "error" });
-        const data = await upstream.json().catch(() => ({}));
-        return jsonResponse(data, upstream.status, cors);
-      } catch (error) { return jsonResponse({ ready: false, error: error.message || "Movie Orchestrator health check failed." }, 502, cors); }
+        await env.MOVIE_DB.prepare("CREATE TABLE IF NOT EXISTS ltx_movie_jobs (movie_id TEXT PRIMARY KEY, title TEXT NOT NULL, scenes_json TEXT NOT NULL, scene_index INTEGER NOT NULL, event_id TEXT NOT NULL, video_urls_json TEXT NOT NULL, status TEXT NOT NULL, error TEXT, created_at TEXT NOT NULL)").run();
+        const movieId = crypto.randomUUID();
+        const eventId = await submitLtxTextVideo(scenes[0].prompt, scenes[0].seconds);
+        await env.MOVIE_DB.prepare("INSERT INTO ltx_movie_jobs (movie_id,title,scenes_json,scene_index,event_id,video_urls_json,status,error,created_at) VALUES (?,?,?,?,?,?,?,?,?)").bind(movieId,title,JSON.stringify(scenes),0,eventId,"[]","processing",null,new Date().toISOString()).run();
+        return jsonResponse({ movieId, status: "queued", scenes: scenes.length, provider: "Hugging Face LTX Video" }, 202, cors);
+      } catch (error) { return jsonResponse({ error: error.message || "Could not queue LTX video job." }, 503, cors); }
     }
 
     if (url.pathname === "/api/movie/status" && request.method === "GET") {
-      if (!movieBase || !env.MOVIE_ORCHESTRATOR_TOKEN) return jsonResponse({ error: "Movie Orchestrator URL/token are not configured." }, 503, cors);
-      const movieId = url.searchParams.get("movie_id");
-      if (!validMovieId(movieId)) return jsonResponse({ error: "A valid movie ID is required." }, 400, cors);
+      if (!env.MOVIE_DB) return jsonResponse({ error: "Movie database is not configured." }, 503, cors);
+      const movieId = url.searchParams.get("movie_id") || "";
+      if (!/^[a-f0-9-]{36}$/i.test(movieId)) return jsonResponse({ error: "A valid movie ID is required." }, 400, cors);
       try {
-        const base = new URL(movieBase);
-        if (base.protocol !== "https:") throw new Error("Movie Orchestrator must use HTTPS.");
-        const upstream = await fetch(new URL("/v1/movies/" + encodeURIComponent(movieId), base), { headers: movieHeaders, redirect: "error" });
-        const data = await upstream.json().catch(() => ({}));
-        return jsonResponse(data, upstream.status, cors);
-      } catch (error) { return jsonResponse({ error: error.message || "Movie status check failed." }, 502, cors); }
+        await env.MOVIE_DB.prepare("CREATE TABLE IF NOT EXISTS ltx_movie_jobs (movie_id TEXT PRIMARY KEY, title TEXT NOT NULL, scenes_json TEXT NOT NULL, scene_index INTEGER NOT NULL, event_id TEXT NOT NULL, video_urls_json TEXT NOT NULL, status TEXT NOT NULL, error TEXT, created_at TEXT NOT NULL)").run();
+        const row = await env.MOVIE_DB.prepare("SELECT * FROM ltx_movie_jobs WHERE movie_id = ?").bind(movieId).first();
+        if (!row) return jsonResponse({ error: "Movie job not found or expired." }, 404, cors);
+        const scenes = JSON.parse(row.scenes_json || "[]");
+        const videoUrls = JSON.parse(row.video_urls_json || "[]");
+        if (row.status !== "processing") return jsonResponse({ status: row.status, error: row.error || undefined, completed_scenes: videoUrls.length, total_scenes: scenes.length, video_urls: videoUrls }, 200, cors);
+        let result;
+        try { result = await readLtxTextVideo(row.event_id); }
+        catch (error) {
+          const message = String(error?.message || error);
+          if (/timeout|timed out|abort/i.test(message)) return jsonResponse({ status: "processing", completed_scenes: videoUrls.length, total_scenes: scenes.length }, 200, cors);
+          await env.MOVIE_DB.prepare("UPDATE ltx_movie_jobs SET status = ?, error = ? WHERE movie_id = ?").bind("failed",message.slice(0,500),movieId).run();
+          return jsonResponse({ status: "failed", error: message.slice(0,500), completed_scenes: videoUrls.length, total_scenes: scenes.length }, 200, cors);
+        }
+        if (result.status !== "completed") return jsonResponse({ status: "processing", completed_scenes: videoUrls.length, total_scenes: scenes.length }, 200, cors);
+        videoUrls.push(result.url);
+        const nextIndex = Number(row.scene_index) + 1;
+        if (nextIndex >= scenes.length) {
+          await env.MOVIE_DB.prepare("UPDATE ltx_movie_jobs SET video_urls_json = ?, status = ?, event_id = '' WHERE movie_id = ?").bind(JSON.stringify(videoUrls),"completed",movieId).run();
+          return jsonResponse({ status: "completed", completed_scenes: videoUrls.length, total_scenes: scenes.length, video_urls: videoUrls }, 200, cors);
+        }
+        const nextEvent = await submitLtxTextVideo(scenes[nextIndex].prompt, scenes[nextIndex].seconds);
+        await env.MOVIE_DB.prepare("UPDATE ltx_movie_jobs SET video_urls_json = ?, scene_index = ?, event_id = ? WHERE movie_id = ?").bind(JSON.stringify(videoUrls),nextIndex,nextEvent,movieId).run();
+        return jsonResponse({ status: "processing", completed_scenes: videoUrls.length, total_scenes: scenes.length, video_urls: videoUrls }, 200, cors);
+      } catch (error) { return jsonResponse({ error: error.message || "Could not read movie job status." }, 503, cors); }
     }
 
     if (url.pathname === "/api/movie/file" && request.method === "GET") {
-      if (!movieBase || !env.MOVIE_ORCHESTRATOR_TOKEN) return jsonResponse({ error: "Movie Orchestrator URL/token are not configured." }, 503, cors);
-      const movieId = url.searchParams.get("movie_id");
-      if (!validMovieId(movieId)) return jsonResponse({ error: "A valid movie ID is required." }, 400, cors);
-      try {
-        const base = new URL(movieBase);
-        if (base.protocol !== "https:") throw new Error("Movie Orchestrator must use HTTPS.");
-        const upstream = await fetch(new URL("/v1/movies/" + encodeURIComponent(movieId) + "/file", base), { headers: movieHeaders, redirect: "error" });
-        if (!upstream.ok) {
-          const data = await upstream.json().catch(() => ({}));
-          return jsonResponse({ error: data.detail || data.error || "Movie file is not ready." }, upstream.status, cors);
-        }
-        const headers = new Headers(cors);
-        headers.set("Content-Type", "video/mp4");
-        headers.set("Content-Disposition", 'attachment; filename="dripscallion-movie.mp4"');
-        headers.set("Cache-Control", "no-store");
-        return new Response(upstream.body, { status: 200, headers });
-      } catch (error) { return jsonResponse({ error: error.message || "Movie download failed." }, 502, cors); }
+      return jsonResponse({ error: "This free GPU preview returns separate scene clips, not one assembled MP4. Download the generated clips from the scene cards." }, 409, cors);
     }
 
     if (url.pathname === "/api/movie" && request.method === "DELETE") {
-      if (!movieBase || !env.MOVIE_ORCHESTRATOR_TOKEN) return jsonResponse({ error: "Movie Orchestrator URL/token are not configured." }, 503, cors);
-      const movieId = url.searchParams.get("movie_id");
-      if (!validMovieId(movieId)) return jsonResponse({ error: "A valid movie ID is required." }, 400, cors);
-      try {
-        const base = new URL(movieBase);
-        if (base.protocol !== "https:") throw new Error("Movie Orchestrator must use HTTPS.");
-        const upstream = await fetch(new URL("/v1/movies/" + encodeURIComponent(movieId), base), { method: "DELETE", headers: movieHeaders, redirect: "error" });
-        const data = await upstream.json().catch(() => ({}));
-        return jsonResponse(data, upstream.status, cors);
-      } catch (error) { return jsonResponse({ error: error.message || "Movie cleanup failed." }, 502, cors); }
-    }
-
-    if (url.pathname === "/api/movie" && request.method === "POST") {
-      if (!movieBase || !env.MOVIE_ORCHESTRATOR_TOKEN) return jsonResponse({ error: "Movie Orchestrator URL/token are not configured. No GPU job was submitted." }, 503, cors);
-      const title = typeof body?.title === "string" ? body.title.slice(0, 160) : "DRIPSCALLION Movie";
-      if (!Array.isArray(body?.scenes) || body.scenes.length < 1 || body.scenes.length > 120) return jsonResponse({ error: "Send between 1 and 120 movie scenes." }, 400, cors);
-      const scenes = [];
-      for (const scene of body.scenes) {
-        const prompt = typeof scene?.prompt === "string" ? scene.prompt.trim() : "";
-        const seconds = Number.parseInt(scene?.seconds, 10);
-        if (!prompt || prompt.length > 5000 || !Number.isFinite(seconds) || seconds < 4 || seconds > 12) return jsonResponse({ error: "Each scene needs a prompt (max 5000 chars) and duration from 4 to 12 seconds." }, 400, cors);
-        scenes.push({ prompt, seconds });
-      }
-      try {
-        const base = new URL(movieBase);
-        if (base.protocol !== "https:") throw new Error("Movie Orchestrator must use HTTPS.");
-        const upstream = await fetch(new URL("/v1/movies", base), {
-          method: "POST",
-          headers: { ...movieHeaders, "Content-Type": "application/json" },
-          body: JSON.stringify({ title, scenes }),
-          redirect: "error"
-        });
-        const data = await upstream.json().catch(() => ({}));
-        if (!upstream.ok) return jsonResponse({ error: data.detail || data.error || "Movie Orchestrator rejected the request." }, upstream.status, cors);
-        return jsonResponse({ movieId: data.movie_id, status: data.status || "queued", scenes: data.scenes || scenes.length }, 202, cors);
-      } catch (error) { return jsonResponse({ error: error.message || "Could not reach Movie Orchestrator." }, 502, cors); }
+      if (!env.MOVIE_DB) return jsonResponse({ error: "Movie database is not configured." }, 503, cors);
+      const movieId = url.searchParams.get("movie_id") || "";
+      if (!/^[a-f0-9-]{36}$/i.test(movieId)) return jsonResponse({ error: "A valid movie ID is required." }, 400, cors);
+      try { await env.MOVIE_DB.prepare("DELETE FROM ltx_movie_jobs WHERE movie_id = ?").bind(movieId).run(); return jsonResponse({ deleted: true }, 200, cors); }
+      catch (error) { return jsonResponse({ error: error.message || "Movie cleanup failed." }, 503, cors); }
     }
 
     if (!url.pathname.startsWith("/api/")) {
