@@ -82,7 +82,7 @@
     </section>`;
   document.body.appendChild(overlay);
   const $ = id => document.getElementById(id);
-  let latest = "", latestTitle = "DRIPSCALLION Movie", frames = [], busy = false, animationPhoto = null, animationPhotoName = "";
+  let latest = "", latestTitle = "DRIPSCALLION Movie", frames = [], busy = false, animationPhoto = null, animationPhotoName = "", photoAnimationBlobUrl = null;
   function close(){ if(!busy) overlay.classList.remove("open"); }
   function show(){ overlay.classList.add("open"); renderProjects(); }
   function readProjects(){try{return JSON.parse(localStorage.getItem(STORE_KEY)||"[]")}catch{return []}}
@@ -134,6 +134,7 @@
       const response=await fetch(url,{mode:"cors",cache:"no-store"});
       if(!response.ok)throw new Error("The MP4 could not be fetched from the runner.");
       const blob=await response.blob();if(!blob.size)throw new Error("The generated MP4 is empty.");
+      if(photoAnimationBlobUrl)URL.revokeObjectURL(photoAnimationBlobUrl);photoAnimationBlobUrl=URL.createObjectURL(blob);if(frames[0]){frames[0].videoUrl=photoAnimationBlobUrl;frames[0].videoId=null;renderFrames();}
       download(safeName(animationPhotoName.split(".").slice(0,-1).join(".")||"dripscallion-photo-animation")+".mp4",blob);
       setStatus("Photo animation MP4 imepakuliwa. Temporary runner file cleanup imeombwa.");
       try{await fetch(API+"/video/status?video_id="+encodeURIComponent(videoId),{method:"DELETE",cache:"no-store"})}catch{}
