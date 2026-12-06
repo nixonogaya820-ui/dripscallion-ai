@@ -138,7 +138,7 @@
       download(safeName(animationPhotoName.split(".").slice(0,-1).join(".")||"dripscallion-photo-animation")+".mp4",blob);
       setStatus("Photo animation MP4 imepakuliwa. Temporary runner file cleanup imeombwa.");
       try{await fetch(API+"/video/status?video_id="+encodeURIComponent(videoId),{method:"DELETE",cache:"no-store"})}catch{}
-    }catch(e){setStatus("Photo animation haikukamilika: "+e.message)}
+    }catch(e){const detail=String(e?.message||e||"");setStatus("Photo animation haikukamilika: "+(!detail||detail==="null"||detail==="undefined"?"Video engine haikutoa maelezo ya kosa. Angalia kama WAN Space iko online na ujaribu tena baadaye.":detail))}
     finally{busy=false;$("dmAnimatePhoto").disabled=!animationPhoto}
   });
   $("dmClose").addEventListener("click",close);
