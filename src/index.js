@@ -736,9 +736,9 @@ export default {
           }, 400, cors);
         }
 
-        if (userPrompt.length > 2000) {
+        if (userPrompt.length > 7000) {
           return jsonResponse({
-            error: "Editing instructions are too long."
+            error: "Editing instructions are too long. Please shorten the request."
           }, 413, cors);
         }
 
