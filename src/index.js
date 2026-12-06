@@ -67,20 +67,20 @@ async function submitWanImageToVideo(base, imageDataUrl, prompt, seconds) {
   const extension = decoded.mimeType === "image/png" ? "png" : decoded.mimeType === "image/webp" ? "webp" : "jpg";
   const form = new FormData();
   form.append("files", new Blob([decoded.bytes], { type: decoded.mimeType }), "dripscallion-reference." + extension);
-  const upload = await fetch(new URL("/gradio_api/upload", base), { method:"POST", body:form, redirect:"error", signal:AbortSignal.timeout(60000) });
+  const upload = await fetch(new URL("/gradio_api/upload", base), { method:"POST", body:form, redirect:"follow", signal:AbortSignal.timeout(60000) });
   const uploaded = await upload.json().catch(() => null);
   if (!upload.ok || !Array.isArray(uploaded) || typeof uploaded[0] !== "string") throw new Error("Hugging Face could not accept the reference picture.");
   const filePath = uploaded[0];
   const imageFile = {path:filePath,url:new URL("/gradio_api/file=" + encodeURIComponent(filePath),base).toString(),orig_name:"dripscallion-reference."+extension,mime_type:decoded.mimeType,meta:{_type:"gradio.FileData"}};
   const data = [imageFile,null,prompt,4,"blurry, distorted face, extra limbs, flicker, warped anatomy, low quality",Math.min(10,Math.max(0.5,Number(seconds)||6)),1,1,42,true,5,"UniPCMultistep",3,24,false,true];
-  const submitted = await fetch(new URL("/gradio_api/call/generate_video",base), {method:"POST",headers:{"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify({data}),redirect:"error",signal:AbortSignal.timeout(60000)});
+  const submitted = await fetch(new URL("/gradio_api/call/generate_video",base), {method:"POST",headers:{"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify({data}),redirect:"follow",signal:AbortSignal.timeout(60000)});
   const result = await submitted.json().catch(() => ({}));
   if (!submitted.ok || typeof result.event_id !== "string" || !result.event_id) throw new Error(result.error || result.detail || "WAN did not return a video job ID.");
   return result.event_id;
 }
 
 async function getWanVideoResult(base,eventId) {
-  const response = await fetch(new URL("/gradio_api/call/generate_video/"+encodeURIComponent(eventId),base), {headers:{"Accept":"text/event-stream","Cache-Control":"no-store"},redirect:"error",signal:AbortSignal.timeout(90000)});
+  const response = await fetch(new URL("/gradio_api/call/generate_video/"+encodeURIComponent(eventId),base), {headers:{"Accept":"text/event-stream","Cache-Control":"no-store"},redirect:"follow",signal:AbortSignal.timeout(90000)});
   if (!response.ok) throw new Error((await response.text().catch(() => "")).slice(0,300) || "Hugging Face video status request failed.");
   const streamText = await response.text();
   let completedData=null, failure=null;
@@ -440,7 +440,7 @@ export default {
     if (url.pathname === "/api/video/engine-health" && request.method === "GET") {
       if (!env.VIDEO_ENGINE_URL) {
         try {
-          const check=await fetch(WAN_SPACE_BASE,{headers:{"Cache-Control":"no-store"},redirect:"error",signal:AbortSignal.timeout(15000)});
+          const check=await fetch(WAN_SPACE_BASE,{headers:{"Cache-Control":"no-store"},redirect:"follow",signal:AbortSignal.timeout(15000)});
           if(!check.ok) return jsonResponse({ready:false,provider:"Hugging Face WAN 2.2",error:"The public video Space is not responding right now."},503,cors);
           return jsonResponse({ready:true,provider:"Hugging Face WAN 2.2 ZeroGPU",mode:"photo-to-video",note:"Public shared Space; queue and free GPU quotas apply."},200,cors);
         } catch(error) { return jsonResponse({ready:false,provider:"Hugging Face WAN 2.2",error:error.message||"Could not reach the public video Space."},502,cors); }
