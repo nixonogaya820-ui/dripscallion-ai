@@ -19,7 +19,9 @@
     <div class="d3-layout"><div><canvas id="d3Canvas" aria-label="Interactive 3D cartoon character preview"></canvas><div class="d3-muted" style="margin-top:7px">Drag to rotate the view • Scroll to zoom</div></div>
     <div class="d3-controls">
       <div class="d3-field"><label for="d3Name">CHARACTER NAME</label><input id="d3Name" maxlength="32" value="Scalli"/></div>
-      <div class="d3-field"><label for="d3Style">CHARACTER STYLE</label><select id="d3Style"><option value="friendly">Friendly cartoon</option><option value="hero">Adventure hero</option><option value="robot">Cute robot</option></select></div>
+      <div class="d3-field"><label for="d3Species">CHARACTER TYPE</label><select id="d3Species"><option value="human">Human character</option><option value="cat">Cat</option><option value="dog">Dog</option><option value="lion">Lion</option><option value="fox">Fox</option><option value="rabbit">Rabbit</option><option value="bear">Bear</option><option value="bird">Bird</option><option value="robot">Cute robot</option></select></div>
+      <div class="d3-field"><label for="d3Style">CARTOON LOOK</label><select id="d3Style"><option value="friendly">Friendly / cute</option><option value="hero">Adventure hero</option><option value="storybook">Storybook 3D</option></select></div>
+      <div class="d3-field"><label for="d3Skin">HUMAN / FUR TONE</label><select id="d3Skin"><option value="#dba77f">Warm brown</option><option value="#8c563d">Deep brown</option><option value="#f0c7a2">Light peach</option><option value="#c88960">Copper</option><option value="#e8e0d4">Cream fur</option><option value="#b77b42">Golden fur</option></select></div>
       <div class="d3-field"><label for="d3Color">BODY COLOR</label><select id="d3Color"><option value="#8b75ed">Purple</option><option value="#e96caa">Pink</option><option value="#4f9bd8">Blue</option><option value="#e4a84e">Gold</option><option value="#64b78d">Green</option></select></div>
       <div class="d3-field"><label for="d3Motion">ANIMATION PREVIEW</label><select id="d3Motion"><option value="idle">Idle / breathing</option><option value="wave">Wave hello</option><option value="walk">Walk in place</option><option value="dance">Dance</option></select></div>
       <div class="d3-actions"><button class="d3-btn d3-primary" id="d3Build">Build character</button><button class="d3-btn" id="d3Reset">Reset view</button></div>
@@ -53,28 +55,63 @@
   function sphere(parent,name,pos,scale,material){const m=new THREE.Mesh(new THREE.SphereGeometry(1,24,18),material);m.name=name;m.position.set(...pos);m.scale.set(...scale);parent.add(m);return m}
   function limb(parent,name,a,b,r,material){const v1=new THREE.Vector3(...a),v2=new THREE.Vector3(...b),d=new THREE.Vector3().subVectors(v2,v1);const m=new THREE.Mesh(new THREE.CylinderGeometry(r*.78,r,d.length(),12),material);m.position.copy(v1).add(v2).multiplyScalar(.5);m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize());m.name=name;parent.add(m);return m}
   function build(){
-    if(!THREE||!scene)return;if(root)scene.remove(root);root=new THREE.Group();parts={};const style=$("d3Style").value,color=$("d3Color").value,body=mat(color),skin=mat(style==="robot"?"#b9c9df":"#dba77f"),dark=mat("#20243b"),white=mat("#ffffff"),black=mat("#171827");
-    if(style==="robot"){
+    if(!THREE||!scene)return;
+    if(root)scene.remove(root);
+    root=new THREE.Group();parts={};
+    const species=$("d3Species").value,style=$("d3Style").value,color=$("d3Color").value;
+    const body=mat(color),skin=mat(species==="human"?$("d3Skin").value:(species==="robot"?"#b9c9df":$("d3Skin").value)),dark=mat("#28243a"),white=mat("#fff"),black=mat("#171827"),nose=mat(species==="human"?"#9a5c55":"#35242a");
+    const ear=(x,y,z,sx,sy,sz,material=skin)=>sphere(root,"ear",[x,y,z],[sx,sy,sz],material);
+    const eye=(x)=>{sphere(root,"eye",[x,.68,.45],[.075,.095,.045],black);sphere(root,"eyeHighlight",[x-.018,.71,.49],[.022,.027,.012],white)};
+    if(species==="human"){
+      sphere(root,"body",[0,-.32,0],[.48,.67,.34],body);sphere(root,"neck",[0,.25,0],[.16,.22,.16],skin);sphere(root,"head",[0,.65,0],[.56,.56,.48],skin);
+      sphere(root,"hair",[0,1.02,-.05],[.57,.27,.49],dark);eye(-.19);eye(.19);sphere(root,"nose",[0,.55,.47],[.055,.075,.045],skin);sphere(root,"smile",[0,.42,.455],[.13,.025,.025],nose);
+    }else if(species==="robot"){
       sphere(root,"body",[0,-.35,0],[.58,.66,.38],body);sphere(root,"head",[0,.62,0],[.57,.52,.48],mat("#aebbd2"));sphere(root,"visor",[0,.68,.405],[.39,.2,.08],dark);
-      sphere(root,"eyeL",[-.16,.69,.48],[.055,.07,.035],mat("#74e3ff"));sphere(root,"eyeR",[.16,.69,.48],[.055,.07,.035],mat("#74e3ff"));
-      sphere(root,"antenna",[0,1.2,0],[.06,.16,.06],body);
+      sphere(root,"eyeL",[-.16,.69,.48],[.055,.07,.035],mat("#74e3ff"));sphere(root,"eyeR",[.16,.69,.48],[.055,.07,.035],mat("#74e3ff"));sphere(root,"antenna",[0,1.2,0],[.06,.16,.06],body);
     }else{
-      sphere(root,"body",[0,-.32,0],[.48,.67,.34],body);sphere(root,"head",[0,.65,0],[.56,.56,.48],skin);
-      sphere(root,"hair",[0,1.02,-.05],[.57,.27,.49],dark);sphere(root,"eyeL",[-.19,.68,.414],[.065,.09,.04],black);sphere(root,"eyeR",[.19,.68,.414],[.065,.09,.04],black);
-      sphere(root,"shineL",[-.205,.71,.45],[.018,.025,.012],white);sphere(root,"shineR",[.175,.71,.45],[.018,.025,.012],white);
-      sphere(root,"smile",[0,.43,.455],[.13,.035,.025],mat("#7b3548"));
+      const animalColor=skin;
+      sphere(root,"body",[0,-.32,0],[.56,.65,.38],body);
+      sphere(root,"head",[0,.58,.02],[.57,.53,.48],animalColor);
+      if(species==="cat"||species==="fox"||species==="rabbit"){
+        const earH=species==="rabbit"?.48:.32,earW=species==="rabbit"?.13:.19;
+        ear(-.34,1.02,0,earW,earH,.12);ear(.34,1.02,0,earW,earH,.12);
+        const inner=mat(species==="fox"?"#e9a0a0":"#d98e9b");
+        sphere(root,"innerEarL",[-.34,1.02,.105],[earW*.48,earH*.72,.025],inner);sphere(root,"innerEarR",[.34,1.02,.105],[earW*.48,earH*.72,.025],inner);
+      }else if(species==="dog"||species==="bear"||species==="lion"){
+        const earSize=species==="bear"?.2:.16;
+        ear(-.43,.91,0,earSize,earSize,.14);ear(.43,.91,0,earSize,earSize,.14);
+      }else if(species==="bird"){
+        sphere(root,"beak",[0,.48,.53],[.16,.13,.22],mat("#e9a83b"));
+        sphere(root,"wingL",[-.48,-.25,.04],[.18,.38,.18],body);sphere(root,"wingR",[.48,-.25,.04],[.18,.38,.18],body);
+      }
+      if(species!=="bird"){
+        sphere(root,"muzzle",[0,.39,.43],[.27,.19,.18],mat(species==="fox"?"#f3d6b0":"#eee0d0"));
+        sphere(root,"nose",[0,.48,.59],[.09,.065,.05],nose);
+        sphere(root,"mouth",[0,.29,.57],[.12,.025,.025],dark);
+        eye(-.2);eye(.2);
+      }else{eye(-.2);eye(.2)}
+      if(species==="lion")sphere(root,"mane",[0,.55,-.12],[.72,.68,.35],mat("#b66d2e"));
+      if(species==="dog")sphere(root,"floppyEarL",[-.48,.62,.03],[.18,.34,.15],animalColor),sphere(root,"floppyEarR",[.48,.62,.03],[.18,.34,.15],animalColor);
+      if(species!=="bird"&&species!=="rabbit"){
+        parts.tail=sphere(root,"tail",[0,-.55,-.48],[.13,.42,.13],body);parts.tail.rotation.x=-.8;
+      }
+      if(species==="fox")sphere(root,"tailTip",[0,-.86,-.73],[.17,.18,.17],mat("#f5eee4"));
     }
-    parts.leftArm=limb(root,"leftArm",[-.48,-.1,0],[-.72,-.72,0],.13,skin);parts.rightArm=limb(root,"rightArm",[.48,-.1,0],[.72,-.72,0],.13,skin);
-    parts.leftLeg=limb(root,"leftLeg",[-.2,-.82,0],[-.23,-1.2,.02],.16,dark);parts.rightLeg=limb(root,"rightLeg",[.2,-.82,0],[.23,-1.2,.02],.16,dark);
-    const label=new THREE.Mesh(new THREE.BoxGeometry(.6,.08,.06),mat("#e9d9ff"));label.position.set(0,1.36,0);root.add(label);scene.add(root);
-    $("d3Name").setAttribute("aria-label","Character name: "+$("d3Name").value);
+    const armMat=species==="human"?skin:body,legMat=species==="human"?dark:body;
+    parts.leftArm=limb(root,"leftArm",[-.48,-.1,0],[-.72,-.72,0],.13,armMat);
+    parts.rightArm=limb(root,"rightArm",[.48,-.1,0],[.72,-.72,0],.13,armMat);
+    parts.leftLeg=limb(root,"leftLeg",[-.2,-.82,0],[-.23,-1.2,.02],.16,legMat);
+    parts.rightLeg=limb(root,"rightLeg",[.2,-.82,0],[.23,-1.2,.02],.16,legMat);
+    if(species==="rabbit"){parts.earL=root.children.find(x=>x.name==="ear");}
+    const label=new THREE.Mesh(new THREE.BoxGeometry(.6,.08,.06),mat("#e9d9ff"));label.position.set(0,1.42,0);root.add(label);scene.add(root);
   }
   function resize(){if(!renderer)return;const c=$("d3Canvas");const w=c.clientWidth,h=c.clientHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()}
-  function animate(t=0){raf=requestAnimationFrame(animate);if(!renderer)return;const motion=$("d3Motion")?.value||"idle",time=t*.001; if(root){root.rotation.y=angle;root.position.y=motion==="walk"?Math.abs(Math.sin(time*7))*.09:Math.sin(time*2)*.025;
+  function animate(t=0){raf=requestAnimationFrame(animate);if(!renderer)return;const motion=$("d3Motion")?.value||"idle",time=t*.001; if(root){root.rotation.y=angle;root.position.y=motion==="walk"?Math.abs(Math.sin(time*7))*.09:Math.sin(time*2)*.025;if(parts.tail)parts.tail.rotation.x=-.8+Math.sin(time*5)*.22;
       if(parts.rightArm){parts.rightArm.rotation.z=motion==="wave"?Math.sin(time*6)*.75:motion==="dance"?Math.sin(time*5)*.8:motion==="walk"?Math.sin(time*7)*.4:0;parts.leftArm.rotation.z=motion==="dance"?-Math.sin(time*5)*.8:motion==="walk"?-Math.sin(time*7)*.4:0;parts.leftLeg.rotation.x=motion==="walk"?Math.sin(time*7)*.55:motion==="dance"?Math.sin(time*5)*.35:0;parts.rightLeg.rotation.x=motion==="walk"?-Math.sin(time*7)*.55:motion==="dance"?-Math.sin(time*5)*.35:0}}
       renderer.render(scene,camera)}
   $("d3Build").onclick=()=>{if(!THREE){say("Subiri 3D library ipakie.");return}build();say(($("d3Name").value.trim()||"Character")+" ameundwa kwenye 3D preview.")};
-  $("d3Style").onchange=()=>{if(THREE)build()};$("d3Color").onchange=()=>{if(THREE)build()};$("d3Motion").onchange=()=>say("Animation preview: "+$("d3Motion").selectedOptions[0].textContent);
+  $("d3Species").onchange=()=>{if(THREE)build();say("Character type: "+$("d3Species").selectedOptions[0].textContent)};
+  $("d3Skin").onchange=()=>{if(THREE)build()};$("d3Style").onchange=()=>{if(THREE)build()};$("d3Color").onchange=()=>{if(THREE)build()};$("d3Motion").onchange=()=>say("Animation preview: "+$("d3Motion").selectedOptions[0].textContent);
   $("d3Reset").onclick=()=>{angle=0;zoom=5.6;if(camera)camera.position.set(0,1.1,zoom);say("View reset.")};
   window.addEventListener("beforeunload",()=>cancelAnimationFrame(raf));
 })();
