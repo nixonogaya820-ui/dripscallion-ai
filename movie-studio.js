@@ -45,7 +45,7 @@
         <div class="dm-field"><label for="dmSpeechSpeed">DIALOGUE SPEED</label><select id="dmSpeechSpeed"><option value="natural">Natural everyday pace</option><option value="slow">Slow and deliberate when the scene needs it</option><option value="fast">Fast but clearly understandable</option><option value="adaptive">Adaptive: changes naturally by emotion and scene</option></select></div>
         <div class="dm-field"><label for="dmActing">ACTING & MOVEMENT</label><select id="dmActing"><option>Natural realistic human acting</option><option>Expressive cinematic acting</option><option>Subtle restrained acting</option><option>High-energy action performance</option></select></div>
         <div class="dm-field full"><label for="dmSetting">MOVIE SETTING / COUNTRY</label><input id="dmSetting" placeholder="e.g. Kenya, London, New York, fictional world, or multiple countries"></div>
-        <div class="dm-field"><label for="dmLook">VISUAL STYLE</label><select id="dmLook"><option>Cinematic realistic</option><option>Hollywood action</option><option>Photorealistic drama</option><option>Anime</option><option>Fantasy cinematic</option><option>Documentary realism</option></select></div>
+        <div class="dm-field"><label for="dmLook">VISUAL STYLE</label><select id="dmLook"><option>Cinematic realistic</option><option>Hollywood action</option><option>Photorealistic drama</option><option>Anime</option><option>Fantasy cinematic</option><option>Cinematic 3D animation (original characters)</option><option>Documentary realism</option></select></div>
         <div class="dm-field full"><label for="dmCharacters">CHARACTERS (optional)</label><textarea id="dmCharacters" placeholder="Names, roles, personalities, appearance... If blank, create original fictional characters."></textarea></div>
         <div class="dm-field full"><label for="dmRules">IMPORTANT DETAILS</label><textarea id="dmRules" placeholder="Locations, key events, ending, themes, or details that must stay consistent..."></textarea></div>
       </div>
@@ -101,6 +101,7 @@
     const characters=$("dmCharacters").value.trim()||"Create original fictional characters and include a character bible.";
     const rules=$("dmRules").value.trim()||"Use a coherent beginning, middle and complete ending.";
     const prompt=`You are DRIPSCALLION AI MOVIE STUDIO's screenwriter. Create an original ${duration}-minute ${genre} movie in ${language}. Main voice accent/dialect: ${accent}. Dialogue speed: ${speechSpeed}. Acting style: ${acting}. Setting: ${setting}. Visual direction: ${look}. The film may be set anywhere in the world; do not assume Kenya unless requested.
+If Visual direction is Cinematic 3D animation (original characters), treat this as a premium feature-animation production: fully 3D CGI characters (humans and/or animals as the story requires), original non-infringing designs, expressive readable faces, appealing but believable anatomy, detailed hair/fur/cloth materials, physically coherent movement, carefully staged character acting, richly modeled environments, cinematic composition, motivated camera movement, atmospheric depth, high-quality global illumination and polished feature-film lighting. Maintain exact character model identity, proportions, wardrobe, colours and scale across every scene. Do not imitate named copyrighted characters or existing movie designs. Write every action so it can be animated in 3D.
 MOVIE IDEA: ${idea}
 CHARACTERS: ${characters}
 REQUIRED DETAILS: ${rules}
@@ -129,11 +130,11 @@ Do not claim video has been rendered. Give a complete ending, no placeholders.`;
       const prompt=`Convert this screenplay into a production-ready scene list. Return ONLY valid JSON (no Markdown fences): an array of exactly 6 objects. Every object MUST contain:
 - "scene_id": stable ID such as "scene_001"
 - "title": short scene title
-- "reference_frame_prompt": one photorealistic 16:9 frozen-frame description for image reference only
+- "reference_frame_prompt": one 16:9 cinematic frozen-frame description matching the selected visual style for image reference only
 - "video_action_prompt": a separate prompt for a continuous 6-second live-action video, with visible actions from start to finish, named character movement, interactions, facial/gesture acting, moving environment, camera movement and temporal progression
 - "character_ids": array of stable character IDs
 - "audio_cues": object with "dialogue", "ambience", "music", and "sound_effects" arrays
-Do NOT make the video prompt a still-image description, montage, slideshow or list of unrelated shots. Describe one continuous event with a clear beginning, middle and end. Preserve each character's face, hairstyle, clothing, voice identity and props across scenes. Speech and physical movement speeds are separate. No text or captions inside visuals. Do not invent dialogue absent from screenplay. SCREENPLAY:\n${latest.slice(0,14000)}`;
+Do NOT make the video prompt a still-image description, montage, slideshow or list of unrelated shots. Describe one continuous event with a clear beginning, middle and end. For Cinematic 3D animation, specify 3D CGI feature-animation rendering, detailed modeled environments, expressive character animation, physically coherent body mechanics, cloth/hair/fur motion, cinematic lighting and camera language in both prompts. Preserve each character's face, hairstyle, clothing, voice identity and props across scenes. Speech and physical movement speeds are separate. No text or captions inside visuals. Do not invent dialogue absent from screenplay. SCREENPLAY:\n${latest.slice(0,14000)}`;
       const plan=await post("/chat",{message:prompt});
       let raw=String(plan.response||"").trim().replace(/^\`\`\`(?:json)?/i,"").replace(/\`\`\`$/,"").trim();
       const parsed=JSON.parse(raw);if(!Array.isArray(parsed)||parsed.length!==6)throw new Error("Director Engine ilitarajia scene 6 katika JSON sahihi.");
