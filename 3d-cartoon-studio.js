@@ -42,7 +42,8 @@
   function currentCharacter(){return {id:"char_"+Date.now().toString(36)+"_"+Math.random().toString(36).slice(2,7),name:$("d3Name").value.trim()||"Character",species:$("d3Species").value,style:$("d3Style").value,skin:$("d3Skin").value,color:$("d3Color").value,face:$("d3Face").value,eyes:$("d3Eyes").value,hair:$("d3Hair").value,accessory:$("d3Accessory").value,seed:identity.seed,description:"Original fictional "+$("d3Species").selectedOptions[0].textContent+" character named "+($("d3Name").value.trim()||"Character")+". Distinct "+$("d3Face").value+" face, "+$("d3Eyes").value+" eyes, "+$("d3Hair").value+" head style, "+$("d3Accessory").value+" accessory, skin/fur "+$("d3Skin").value+", body "+$("d3Color").value+". Keep this exact character design, face and colours consistent in every scene."}};
   const $=id=>document.getElementById(id);
   function say(v){$("d3Status").textContent=v}
-  function show(){overlay.classList.add("open");if(!renderer)init3D();else resize()}
+  function show(){overlay.style.display="flex";overlay.classList.add("open");document.body.appendChild(overlay);if(!renderer)init3D();else resize()}
+  window.openDrips3DStudio=show;
   function close(){overlay.classList.remove("open")}
   $("d3Close").onclick=close;overlay.addEventListener("click",e=>{if(e.target===overlay)close()});
   $("cartoon3DButton")?.addEventListener("click",()=>{document.getElementById("plusMenu")?.classList.remove("open");show()});
@@ -59,7 +60,7 @@
       window.addEventListener("pointermove",e=>{if(drag){angle=drag.angle+(e.clientX-drag.x)*.01}});
       canvas.addEventListener("wheel",e=>{zoom=Math.max(3.8,Math.min(8,zoom+e.deltaY*.004));camera.position.z=zoom},{passive:true});
       window.addEventListener("resize",resize);
-    }catch(e){say("3D library haijapakia. Angalia internet kisha fungua tena. "+e.message)}
+    }catch(e){say("3D preview haijapakia: "+e.message+" — controls bado zinapatikana. Refresh baada ya kuangalia internet.")}
   }
   function mat(color,roughness=.72){return new THREE.MeshStandardMaterial({color,roughness})}
   function sphere(parent,name,pos,scale,material){const m=new THREE.Mesh(new THREE.SphereGeometry(1,24,18),material);m.name=name;m.position.set(...pos);m.scale.set(...scale);parent.add(m);return m}
