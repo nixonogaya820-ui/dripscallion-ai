@@ -1,5 +1,5 @@
 
-const CACHE_NAME = "dripscallion-ai-v1";
+const CACHE_NAME = "dripscallion-ai-v2";
 
 const APP_FILES = [
   "/",
