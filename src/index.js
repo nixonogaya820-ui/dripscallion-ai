@@ -59,6 +59,54 @@ const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const MAX_DOCUMENT_BYTES = 8 * 1024 * 1024;
 const MAX_PROMPT_LENGTH = 16000;
 
+const WAN_SPACE_BASE = "https://saravutw-wan2-2-i2v-lightning-4-8step-custom.hf.space";
+
+async function submitWanImageToVideo(base, imageDataUrl, prompt, seconds) {
+  const decoded = decodeDataUrl(imageDataUrl, MAX_IMAGE_BYTES);
+  if (!["image/jpeg", "image/png", "image/webp"].includes(decoded.mimeType)) throw new Error("WAN accepts JPEG, PNG or WebP images.");
+  const extension = decoded.mimeType === "image/png" ? "png" : decoded.mimeType === "image/webp" ? "webp" : "jpg";
+  const form = new FormData();
+  form.append("files", new Blob([decoded.bytes], { type: decoded.mimeType }), "dripscallion-reference." + extension);
+  const upload = await fetch(new URL("/gradio_api/upload", base), { method:"POST", body:form, redirect:"error", signal:AbortSignal.timeout(60000) });
+  const uploaded = await upload.json().catch(() => null);
+  if (!upload.ok || !Array.isArray(uploaded) || typeof uploaded[0] !== "string") throw new Error("Hugging Face could not accept the reference picture.");
+  const filePath = uploaded[0];
+  const imageFile = {path:filePath,url:new URL("/gradio_api/file=" + encodeURIComponent(filePath),base).toString(),orig_name:"dripscallion-reference."+extension,mime_type:decoded.mimeType,meta:{_type:"gradio.FileData"}};
+  const data = [imageFile,null,prompt,4,"blurry, distorted face, extra limbs, flicker, warped anatomy, low quality",Math.min(10,Math.max(0.5,Number(seconds)||6)),1,1,42,true,5,"UniPCMultistep",3,24,false,true];
+  const submitted = await fetch(new URL("/gradio_api/call/generate_video",base), {method:"POST",headers:{"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify({data}),redirect:"error",signal:AbortSignal.timeout(60000)});
+  const result = await submitted.json().catch(() => ({}));
+  if (!submitted.ok || typeof result.event_id !== "string" || !result.event_id) throw new Error(result.error || result.detail || "WAN did not return a video job ID.");
+  return result.event_id;
+}
+
+async function getWanVideoResult(base,eventId) {
+  const response = await fetch(new URL("/gradio_api/call/generate_video/"+encodeURIComponent(eventId),base), {headers:{"Accept":"text/event-stream","Cache-Control":"no-store"},redirect:"error",signal:AbortSignal.timeout(90000)});
+  if (!response.ok) throw new Error((await response.text().catch(() => "")).slice(0,300) || "Hugging Face video status request failed.");
+  const streamText = await response.text();
+  let completedData=null, failure=null;
+  for (const block of streamText.split(/\r?\n\r?\n/)) {
+    let eventName="";
+    const dataLines=[];
+    for (const line of block.split(/\r?\n/)) {
+      if (line.startsWith("event:")) eventName=line.slice(6).trim();
+      else if (line.startsWith("data:")) dataLines.push(line.slice(5).trim());
+    }
+    if (!dataLines.length) continue;
+    const raw=dataLines.join("\n");
+    if (eventName==="complete") completedData=raw;
+    if (eventName==="error") failure=raw;
+  }
+  if (failure && !completedData) throw new Error(String(failure).slice(0,500));
+  if (!completedData) return {status:"processing",url:null};
+  let outputs;
+  try { outputs=JSON.parse(completedData); } catch { throw new Error("WAN returned an unreadable completion response."); }
+  const outputFile=Array.isArray(outputs)?(outputs[1]||outputs[0]):outputs;
+  const rawUrl=typeof outputFile==="string"?outputFile:(outputFile?.url||outputFile?.path||"");
+  if (!rawUrl) throw new Error("WAN completed but returned no MP4 file.");
+  const videoUrl=/^https?:\/\//i.test(rawUrl)?rawUrl:new URL(rawUrl.startsWith("/")?rawUrl:"/gradio_api/file="+encodeURIComponent(rawUrl),base).toString();
+  return {status:"completed",url:videoUrl};
+}
+
 // Strong editing instructions for uploaded photographs.
 // These instructions do not guarantee perfect identity preservation.
 const PHOTO_IDENTITY_INSTRUCTIONS = `
@@ -381,8 +429,8 @@ export default {
           paidImageEditing: false,
           speechToText: true,
           textToSpeech: true,
-          videoGeneration: Boolean(env.VIDEO_ENGINE_URL),
-          videoProvider: env.VIDEO_ENGINE_URL ? "DRIPSCALLION self-hosted engine" : "self_hosted_engine_setup_required",
+          videoGeneration: true,
+          videoProvider: env.VIDEO_ENGINE_URL ? "DRIPSCALLION self-hosted engine" : "Hugging Face WAN 2.2 ZeroGPU (photo-to-video)",
           webSearch: false
         }
       }, 200, cors);
@@ -391,7 +439,11 @@ export default {
     // Owner-controlled runner readiness check (no generation request).
     if (url.pathname === "/api/video/engine-health" && request.method === "GET") {
       if (!env.VIDEO_ENGINE_URL) {
-        return jsonResponse({ ready: false, error: "The self-hosted video runner is not connected." }, 503, cors);
+        try {
+          const check=await fetch(WAN_SPACE_BASE,{headers:{"Cache-Control":"no-store"},redirect:"error",signal:AbortSignal.timeout(15000)});
+          if(!check.ok) return jsonResponse({ready:false,provider:"Hugging Face WAN 2.2",error:"The public video Space is not responding right now."},503,cors);
+          return jsonResponse({ready:true,provider:"Hugging Face WAN 2.2 ZeroGPU",mode:"photo-to-video",note:"Public shared Space; queue and free GPU quotas apply."},200,cors);
+        } catch(error) { return jsonResponse({ready:false,provider:"Hugging Face WAN 2.2",error:error.message||"Could not reach the public video Space."},502,cors); }
       }
       try {
         const base = new URL(env.VIDEO_ENGINE_URL);
@@ -417,10 +469,9 @@ export default {
 
     // Self-hosted DRIPSCALLION video engine. No external paid video API fallback.
     if (url.pathname === "/api/video/status" && request.method === "DELETE") {
-      if (!env.VIDEO_ENGINE_URL) {
-        return jsonResponse({ error: "The self-hosted video engine is not connected." }, 503, cors);
-      }
       const videoId = url.searchParams.get("video_id");
+      if (!env.VIDEO_ENGINE_URL && videoId && videoId.startsWith("wan_")) return jsonResponse({deleted:true,videoId,note:"Temporary files are managed by the Hugging Face Space cache policy."},200,cors);
+      if (!env.VIDEO_ENGINE_URL) return jsonResponse({error:"No matching video runner is configured."},503,cors);
       if (!videoId || videoId.length > 300 || !/^[a-zA-Z0-9._-]+$/.test(videoId)) {
         return jsonResponse({ error: "A valid video job ID is required." }, 400, cors);
       }
@@ -441,10 +492,16 @@ export default {
     }
 
     if (url.pathname === "/api/video/status" && request.method === "GET") {
-      if (!env.VIDEO_ENGINE_URL) {
-        return jsonResponse({ error: "DRIPSCALLION's self-hosted video engine is not connected yet. No video request was sent." }, 503, cors);
+      const videoId=url.searchParams.get("video_id");
+      if(!videoId||videoId.length>300||!/^[a-zA-Z0-9._-]+$/.test(videoId)) return jsonResponse({error:"A valid video job ID is required."},400,cors);
+      if(!env.VIDEO_ENGINE_URL&&videoId.startsWith("wan_")) {
+        try { const result=await getWanVideoResult(WAN_SPACE_BASE,videoId.slice(4)); return jsonResponse({...result,videoId},200,cors); }
+        catch(error) {
+          if(error?.name==="TimeoutError"||/timed out|abort/i.test(error?.message||"")) return jsonResponse({status:"processing",url:null,videoId},200,cors);
+          return jsonResponse({status:"failed",error:error.message||"WAN video generation failed.",videoId},502,cors);
+        }
       }
-      const videoId = url.searchParams.get("video_id");
+      if(!env.VIDEO_ENGINE_URL) return jsonResponse({error:"This video job does not match an active runner."},503,cors);
       if (!videoId || videoId.length > 300 || !/^[a-zA-Z0-9._-]+$/.test(videoId)) {
         return jsonResponse({ error: "A valid video job ID is required." }, 400, cors);
       }
@@ -592,56 +649,32 @@ export default {
 
     try {
 
-      // Send video jobs only to the owner-controlled DRIPSCALLION inference runner.
+      // Photo-to-video: prefer the owner's private runner; otherwise use the consented public WAN Space.
       if (url.pathname === "/api/video") {
-        if (!env.VIDEO_ENGINE_URL) {
-          return jsonResponse({
-            error: "DRIPSCALLION's self-hosted video engine is not connected yet. No external provider was called and no paid request was sent."
-          }, 503, cors);
+        const prompt=typeof body.prompt==="string"?body.prompt.trim():"";
+        if(!prompt) return jsonResponse({error:"A scene video prompt is required."},400,cors);
+        if(prompt.length>5000) return jsonResponse({error:"Scene video prompt is too long."},413,cors);
+        if(typeof body.image!=="string"||body.image.length>7*1024*1024||!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(body.image)) return jsonResponse({error:"Choose a JPEG, PNG or WebP reference image under 5 MB. WAN currently supports photo-to-video only."},400,cors);
+        const seconds=Math.min(10,Math.max(0.5,Number(body.seconds)||6));
+        if(!env.VIDEO_ENGINE_URL) {
+          try {
+            const eventId=await submitWanImageToVideo(WAN_SPACE_BASE,body.image,prompt,seconds);
+            return jsonResponse({accepted:true,videoId:"wan_"+eventId,model:"WAN 2.2 I2V Lightning 14B (public Hugging Face ZeroGPU Space)",provider:"Hugging Face",status:"queued",seconds,privacy:"The selected reference picture was uploaded to the public Space owner's Hugging Face service."},202,cors);
+          } catch(error) { return jsonResponse({error:error.message||"Could not submit the photo animation to WAN."},502,cors); }
         }
-        const prompt = typeof body.prompt === "string" ? body.prompt.trim() : "";
-        if (!prompt) return jsonResponse({ error: "A scene video prompt is required." }, 400, cors);
-        if (prompt.length > 5000) return jsonResponse({ error: "Scene video prompt is too long." }, 413, cors);
-        const seconds = Math.min(12, Math.max(4, Number.parseInt(body.seconds, 10) || 5));
-        let referenceImage = null;
-        if (body.image !== undefined) {
-          if (typeof body.image !== "string" || body.image.length > 7 * 1024 * 1024 ||
-              !/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(body.image)) {
-            return jsonResponse({ error: "Reference image must be a JPEG, PNG or WebP data URL under 5 MB." }, 400, cors);
-          }
-          referenceImage = body.image;
-        }
+        const privateSeconds=Math.min(12,Math.max(4,Number.parseInt(body.seconds,10)||5));
         try {
-          const base = new URL(env.VIDEO_ENGINE_URL);
-          if (base.protocol !== "https:") throw new Error("The configured video engine URL must use HTTPS.");
-          const headers = { "Content-Type": "application/json" };
-          if (env.VIDEO_ENGINE_TOKEN) headers.Authorization = "Bearer " + env.VIDEO_ENGINE_TOKEN;
-          const upstream = await fetch(new URL("/v1/video/jobs", base), {
-            method: "POST",
-            headers,
-            body: JSON.stringify({
-              prompt,
-              seconds,
-              width: 1280,
-              height: 704,
-              ...(referenceImage ? { image: referenceImage } : {})
-            })
-          });
-          const result = await upstream.json().catch(() => ({}));
-          if (!upstream.ok) {
-            return jsonResponse({ error: result.error || result.message || result.detail || "The self-hosted video engine rejected the job." }, upstream.status, cors);
-          }
-          const videoId = result.job_id || result.video_id || result.id;
-          if (!videoId) return jsonResponse({ error: "The self-hosted engine did not return a job ID." }, 502, cors);
-          return jsonResponse({
-            accepted: true,
-            videoId: String(videoId),
-            model: result.model || "DRIPSCALLION self-hosted model",
-            status: result.status || "queued"
-          }, 202, cors);
-        } catch (error) {
-          return jsonResponse({ error: error.message || "Could not reach the self-hosted video engine." }, 502, cors);
-        }
+          const base=new URL(env.VIDEO_ENGINE_URL);
+          if(base.protocol!=="https:") throw new Error("The configured video engine URL must use HTTPS.");
+          const headers={"Content-Type":"application/json"};
+          if(env.VIDEO_ENGINE_TOKEN) headers.Authorization="Bearer "+env.VIDEO_ENGINE_TOKEN;
+          const upstream=await fetch(new URL("/v1/video/jobs",base),{method:"POST",headers,body:JSON.stringify({prompt,seconds:privateSeconds,width:1280,height:704,image:body.image})});
+          const result=await upstream.json().catch(()=>({}));
+          if(!upstream.ok) return jsonResponse({error:result.error||result.message||result.detail||"The self-hosted video engine rejected the job."},upstream.status,cors);
+          const videoId=result.job_id||result.video_id||result.id;
+          if(!videoId) return jsonResponse({error:"The self-hosted engine did not return a job ID."},502,cors);
+          return jsonResponse({accepted:true,videoId:String(videoId),model:result.model||"DRIPSCALLION self-hosted model",status:result.status||"queued"},202,cors);
+        } catch(error) { return jsonResponse({error:error.message||"Could not reach the self-hosted video engine."},502,cors); }
       }
 
       // 1. GENERAL AI CHAT
