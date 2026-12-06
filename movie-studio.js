@@ -68,7 +68,7 @@
       <div class="dm-actions">
         <button class="dm-btn dm-primary" id="dmGenerate" type="button">1. Create screenplay</button>
         <button class="dm-btn" id="dmFrames" type="button" disabled>2. Prepare video scenes (text only)</button>
-        <button class="dm-btn" id="dmVideo" type="button" disabled>3. Generate & assemble MP4 video</button>
+        <button class="dm-btn" id="dmVideo" type="button" disabled>3. Generate scene video clips (free GPU)</button>
         <button class="dm-btn" id="dmSave" type="button" disabled>Save project</button>
         <button class="dm-btn" id="dmDownload" type="button" disabled>Download screenplay</button>
       </div>
@@ -76,7 +76,7 @@
       <div class="dm-output" id="dmOutput">
         <h3>Screenplay & production blueprint</h3><div class="dm-result" id="dmResult"></div>
         <h3 style="margin-top:16px">Text-to-video scenes & generated video clips</h3><div class="dm-scenes" id="dmScenes"></div>
-        <div class="dm-note">Scene prompts huenda moja kwa moja kwa video renderer bila kutengeneza picha za reference. Urefu wa preview hutegemea uwezo wa GPU orchestrator; screenplay ya dakika 10–90 si ahadi ya movie kamili iliyokwisha-renderiwa.</div>
+        <div class="dm-note">Text prompts huenda kwenye public Hugging Face LTX Video Space. Free GPU ina foleni na matumizi yenye kikomo. Kwa sasa kila scene hutolewa kama clip tofauti; kuziunganisha kuwa MP4 moja kunahitaji hatua ya ziada.</div>
       </div>
       <div style="margin-top:18px;border-top:1px solid #2b3450;padding-top:12px"><h3 style="font-size:13px">Saved projects on this device</h3><div class="dm-projects" id="dmProjects"></div></div>
     </section>`;
@@ -317,28 +317,21 @@ Do not claim video has been rendered. Give a complete ending, no placeholders.`;
     }
     throw new Error("Movie rendering is still running. Check the movie job status later.");
   }
+  $("dmVideo").textContent="3. Generate scene video clips (free GPU)";
   $("dmVideo").addEventListener("click",async()=>{
     if(!frames.length||busy)return;
     busy=true;$("dmVideo").disabled=true;$("dmFrames").disabled=true;
     let movieId=null;
     try{
-      setStatus("Submitting prepared scenes to the DRIPSCALLION Movie Orchestrator...");
-      const submitted=await post("/movie",{title:latestTitle,scenes:frames.map(frame=>({prompt:String(frame.prompt||frame.title).slice(0,5000),seconds:6}))});
+      setStatus("Sending scene prompts to the public Hugging Face LTX Video Space. Free GPU queue may take time.");
+      const submitted=await post("/movie",{title:latestTitle,scenes:frames.map(frame=>({prompt:String(frame.prompt||frame.title).slice(0,5000),seconds:3}))});
       movieId=submitted.movieId;
-      if(!movieId)throw new Error("Movie Orchestrator did not return a movie ID.");
-      setStatus("Movie queued. GPU runners will generate scenes directly from text prompts and assemble one MP4.");
-      await waitForMovie(movieId);
-      const response=await fetch(API+"/movie/file?movie_id="+encodeURIComponent(movieId),{cache:"no-store"});
-      if(!response.ok){const data=await response.json().catch(()=>({}));throw new Error(data.error||("Final MP4 download failed ("+response.status+")."))}
-      const blob=await response.blob();
-      if(!blob.size)throw new Error("The final MP4 file is empty.");
-      download(safeName(latestTitle)+"-preview.mp4",blob);
-      setStatus("One MP4 preview downloaded. Current six-scene output is short and silent, not the selected full-length runtime.");
-      try{
-        const cleanup=await fetch(API+"/movie?movie_id="+encodeURIComponent(movieId),{method:"DELETE",cache:"no-store"});
-        if(cleanup.ok)setStatus("MP4 preview downloaded; temporary server files were deleted.");
-        else setStatus("MP4 preview downloaded. Server expiry cleanup will remove the temporary copy.");
-      }catch{setStatus("MP4 preview downloaded. Server expiry cleanup will remove the temporary copy.");}
+      if(!movieId)throw new Error("LTX Video Space did not return a job ID.");
+      setStatus("LTX video job queued. Generating short scene clips one by one...");
+      const result=await waitForMovie(movieId);
+      (result.video_urls||[]).forEach((url,index)=>{if(frames[index])frames[index].videoUrl=url;});
+      renderFrames();
+      setStatus("Video scene clips completed: "+(result.video_urls||[]).length+". Each clip is available on its scene card. This free connection does not assemble them into one MP4 yet.");
     }catch(e){setStatus("Movie render stopped: "+e.message)}
     finally{busy=false;$("dmVideo").disabled=!frames.length;$("dmFrames").disabled=!latest}
   });
