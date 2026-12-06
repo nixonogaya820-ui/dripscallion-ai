@@ -184,8 +184,29 @@ Do not claim video has been rendered. Give a complete ending, no placeholders.`;
       latestTitle=(latest.match(/(?:MOVIE TITLE|TITLE)\s*[:：#* ]+([^\n]+)/i)||[])[1]?.replace(/[*#]/g,"").trim()||"DRIPSCALLION Movie";
       $("dmResult").textContent=latest;$("dmOutput").classList.add("show");$("dmFrames").disabled=false;$("dmSave").disabled=false;$("dmDownload").disabled=false;
       setStatus("Screenplay imekamilika. Andaa scene prompts za text-to-video; huhitaji kupakia picha.");
-    }catch(e){setStatus("Hitilafu: "+e.message)}
-    finally{busy=false;$("dmGenerate").disabled=false}
+    }catch(e){
+      const message=String(e?.message||e||"");
+      if(/4006|daily free allocation|10,000 neurons|Workers Paid plan/i.test(message)){
+        const title=(idea.match(/^.{1,70}/)||["DRIPSCALLION Original Movie"])[0].replace(/[.!?]+$/,"");
+        const settingText=setting;
+        const cast=characters;
+        const requirements=rules;
+        const sceneSeeds=[
+          ["The opening","Introduce the world, the main character and the central problem."],
+          ["The first turning point","An unexpected event changes the character's plans and raises the stakes."],
+          ["The challenge","The characters face a difficult obstacle and reveal what matters to them."],
+          ["The setback","A new complication tests their choices and relationships."],
+          ["The climax","The main character makes a decisive choice and confronts the central problem."],
+          ["The resolution","Show the consequences, resolve the main conflict and end with a memorable final moment."]
+        ];
+        const languageLine=language==="English"?"Write dialogue in natural English.":language==="Kiswahili sanifu"?"Andika mazungumzo kwa Kiswahili sanifu cha kawaida.":language==="Kenyan Sheng"?"Andika mazungumzo kwa Sheng ya Kenya inayosikika ya kawaida.":language==="Kiswahili cha Pwani"?"Andika mazungumzo kwa Kiswahili cha Pwani.":"Use the selected languages naturally and keep each character's language consistent.";
+        latestTitle=title;
+        latest="# "+title+"\n\n**DRIPSCALLION AI MOVIE STUDIO — Offline screenplay draft**\n\n**Genre:** "+genre+"  \n**Target runtime:** "+duration+" minutes  \n**Languages:** "+language+"  \n**Visual style:** "+look+"  \n**Setting:** "+settingText+"\n\n## Story premise\n"+idea+"\n\n## Character direction\n"+cast+"\n\n## Production requirements\n"+requirements+"\n\n## Screenplay draft\n\n"+sceneSeeds.map((item,i)=>"### SCENE "+(i+1)+" — "+item[0]+"\n**Location:** "+settingText+"\n**Action:** "+item[1]+" Build this beat directly from the user's movie idea: "+idea+" Keep character appearance, clothing, props and location continuity consistent.\n\n**Dialogue direction:** "+languageLine+" Use "+accent+" and "+speechSpeed+" delivery, with "+acting.toLowerCase()+".\n\n**Sample exchange:**\n**CHARACTER A:** This is where everything changes. We need to decide what happens next.\n**CHARACTER B:** Then let's face it together. One step at a time.\n\n**Video-action brief:** Show continuous visible movement, natural gestures and expressions, purposeful camera movement, and a clear beginning-to-end action.\n\n**Still-frame prompt:** "+look+" cinematic composition showing the key moment of this scene in "+settingText+". Original fictional characters, consistent wardrobe and appearance, realistic lighting, detailed environment, no text or captions.").join("\n\n")+"\n\n## Important note\nThis is an offline structured draft because Cloudflare AI has reached its daily free neuron allocation. It is not an AI-generated final screenplay; edit the scene details and dialogue before rendering.";
+        $("dmResult").textContent=latest; $("dmOutput").classList.add("show"); $("dmFrames").disabled=false; $("dmSave").disabled=false; $("dmDownload").disabled=false;
+        setStatus("Cloudflare AI free allocation imeisha. Nimeunda offline screenplay draft bila kutumia neurons au kulipisha. Unaweza kuihariri, kisha kuandaa scene prompts.");
+      }else setStatus("Hitilafu: "+message);
+    }
+    finally{busy=false; $("dmGenerate").disabled=false}
   });
   $("dmFrames").addEventListener("click",async()=>{
     if(!latest||busy)return;
