@@ -191,26 +191,39 @@ Do not claim video has been rendered. Give a complete ending, no placeholders.`;
     if(!latest||busy)return;
     busy=true;$("dmFrames").disabled=true;$("dmVideo").disabled=true;frames=[];
     try{
-      setStatus("Director AI inaandaa scene prompts za video. Hakuna picha inayohitajika...");
-      const prompt=`Convert this screenplay into a production-ready TEXT-TO-VIDEO scene list. Return ONLY valid JSON (no Markdown fences): an array of exactly 6 objects. Every object MUST contain:
-- "scene_id": stable ID such as "scene_001"
-- "title": short scene title
-- "video_action_prompt": a detailed prompt for a continuous 6-second video generated directly from text, with visible actions from start to finish, named character movement, interactions, facial/gesture acting, moving environment, camera movement and temporal progression
-- "character_ids": array of stable character IDs
-- "audio_cues": object with "dialogue", "ambience", "music", and "sound_effects" arrays
-Do NOT require, request, or refer to an uploaded image, reference image, first frame, or still image. The video engine must create the scene visuals from the text prompt alone. Do NOT make the video prompt a still-image description, montage, slideshow or list of unrelated shots. Describe one continuous event with a clear beginning, middle and end. For Clean 2D cartoon animation, specify polished 2D animation, consistent original human/animal character designs, clean linework, expressive face acting, layered backgrounds and smooth movement. For Cinematic 3D animation, specify 3D CGI feature-animation rendering, detailed modeled environments, expressive character animation, physically coherent body mechanics, cloth/hair/fur motion, cinematic lighting and camera language. Preserve each character's face, hairstyle, clothing, voice identity and props across scenes. Speech and physical movement speeds are separate. No text or captions inside visuals. Do not invent dialogue absent from screenplay. SCREENPLAY:
-${latest.slice(0,14000)}`;
-      const plan=await post("/chat",{message:prompt});
-      let raw=String(plan.response||"").trim().replace(/^```(?:json)?/i,"").replace(/```$/,"").trim();
-      const parsed=JSON.parse(raw);
-      if(!Array.isArray(parsed)||parsed.length!==6)throw new Error("Director Engine ilitarajia scene 6 katika JSON sahihi.");
-      frames=parsed.map((scene,i)=>{
-        const motion=String(scene.video_action_prompt||scene.video_prompt||"").trim();
-        if(!motion)throw new Error("Scene "+(i+1)+" haina video-action prompt.");
-        return {sceneId:String(scene.scene_id||("scene_"+String(i+1).padStart(3,"0"))),title:String(scene.title||("Scene "+(i+1))),prompt:motion,characterIds:Array.isArray(scene.character_ids)?scene.character_ids.map(String):[],audioCues:scene.audio_cues&&typeof scene.audio_cues==="object"?scene.audio_cues:{}};
+      setStatus("Inaandaa scenes ndani ya browser yako. Hakuna Cloudflare AI request, hakuna picha...");
+      const screenplay=latest.trim();
+      const sceneHeading=/^\\s*(?:SCENE\\s+\\d+|\\d+\\s*[.)-]\\s*(?:INT\\.|EXT\\.|INTERIOR|EXTERIOR)|INT\\.|EXT\\.)[^\\n]*$/gim;
+      const headings=[...screenplay.matchAll(sceneHeading)];
+      let sections=[];
+      if(headings.length>=2){
+        for(let i=0;i<headings.length;i++){
+          const from=headings[i].index;
+          const to=i+1<headings.length?headings[i+1].index:screenplay.length;
+          const part=screenplay.slice(from,to).trim();
+          if(part)sections.push(part);
+        }
+      }else{
+        const paragraphs=screenplay.split(/\\n\\s*\\n/).map(x=>x.trim()).filter(x=>x.length>80);
+        const usable=paragraphs.filter(x=>!/^\\s*(?:[1-7][.)]|MOVIE TITLE|LOGLINE|STORY SUMMARY|CHARACTER BIBLE|WORLD AND LOCATION BIBLE|CONTINUITY CHECKLIST)/i.test(x));
+        const source=usable.length?usable:screenplay.split(/(?<=[.!?])\\s+/).filter(x=>x.trim().length>35);
+        const chunkSize=Math.ceil(source.length/6);
+        for(let i=0;i<source.length;i+=chunkSize)sections.push(source.slice(i,i+chunkSize).join("\\n"));
+      }
+      if(!sections.length)throw new Error("Screenplay haina scene/action text ya kutosha. Tengeneza screenplay kwanza.");
+      const selected=sections.slice(0,6);
+      while(selected.length<6)selected.push(selected[selected.length-1]);
+      const look=$("dmLook")?.value||"Cinematic 3D animation (original characters)";
+      const style=look.toLowerCase().includes("2d")
+        ?"Polished 2D animated video, consistent character designs, clean linework, expressive acting, layered moving backgrounds, smooth frame-to-frame motion."
+        :"Cinematic 3D animated video, original consistent 3D characters, detailed modeled environment, expressive natural acting, coherent body mechanics, cloth and hair motion, cinematic lighting.";
+      frames=selected.map((part,i)=>{
+        const clean=part.replace(/\\s+/g," ").trim().slice(0,3900);
+        const prompt="Generate a continuous 6-second TEXT-TO-VIDEO scene directly from this screenplay excerpt. "+style+" Show visible movement throughout the clip, not a still image, slideshow or montage. Preserve character identity, wardrobe, props, location and story continuity. Use natural human movement and believable camera motion. No captions or written text. Do not invent dialogue; use only dialogue present in the excerpt.\\nSCREENPLAY EXCERPT: "+clean;
+        return {sceneId:"scene_"+String(i+1).padStart(3,"0"),title:"Scene "+(i+1),prompt,sourceExcerpt:clean,characterIds:[],audioCues:{}};
       });
       renderFrames();
-      setStatus("Scene 6 zimeandaliwa kwa TEXT-TO-VIDEO. Hakuna picha iliyotengenezwa wala kuhitajika. Bonyeza Generate video scenes.");
+      setStatus("Scenes 6 zimeandaliwa ndani ya browser bila kutumia Cloudflare AI neurons. Sasa unaweza kujaribu Generate & assemble MP4; video rendering bado inahitaji Movie Orchestrator GPU engine iliyounganishwa.");
       $("dmSave").disabled=false;
     }catch(e){frames=[];renderFrames();setStatus("Scene preparation imesimama: "+e.message)}
     finally{busy=false;$("dmFrames").disabled=!latest}
