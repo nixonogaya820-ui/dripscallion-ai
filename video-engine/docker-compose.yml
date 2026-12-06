@@ -6,7 +6,7 @@ services:
     environment:
       MOVIE_ORCHESTRATOR_TOKEN: ${MOVIE_ORCHESTRATOR_TOKEN}
       MOVIE_TEMP_DIR: /data/movie-temp
-      VIDEO_RUNNERS_JSON: "[{\\\"url\\\":\\\"http://gpu-runner-1:8000\\\",\\\"token\\\":\\\"${VIDEO_ENGINE_TOKEN_1}\\\"},{\\\"url\\\":\\\"http://gpu-runner-2:8000\\\",\\\"token\\\":\\\"${VIDEO_ENGINE_TOKEN_2}\\\"}]"
+      VIDEO_RUNNERS_JSON: "[{\"url\":\"http://gpu-runner-1:8000\",\"token\":\"${VIDEO_ENGINE_TOKEN_1}\"},{\"url\":\"http://gpu-runner-2:8000\",\"token\":\"${VIDEO_ENGINE_TOKEN_2}\"}]"
       SCENE_POLL_SECONDS: "5"
       SCENE_TIMEOUT_SECONDS: "3600"
       MOVIE_JOB_TTL_SECONDS: "3600"
