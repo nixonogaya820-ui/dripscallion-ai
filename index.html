@@ -22,7 +22,7 @@
 .main{flex:1;min-width:0;display:flex;flex-direction:column;height:100dvh}.topbar{height:62px;flex-shrink:0;display:flex;align-items:center;gap:13px;padding:0 22px;border-bottom:1px solid var(--border);background:rgba(12,16,32,.94)}.menu-button{border:0;background:transparent;color:white;font-size:22px;padding:5px;display:none}.top-title{font-size:14px;font-weight:700}.mode-select{margin-left:auto;background:#171e34;color:#ddd;border:1px solid var(--border);border-radius:9px;padding:8px 11px;outline:none;font-size:12px}.chat-area{flex:1;overflow-y:auto;scroll-behavior:smooth}.messages{max-width:980px;width:100%;margin:0 auto;padding:28px clamp(14px,4vw,42px) 35px}.welcome{min-height:65vh;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:20px}.welcome-logo{width:64px;height:64px;border-radius:21px;background:linear-gradient(135deg,#9c83ff,#5540ba);display:grid;place-items:center;font-size:27px;font-weight:800;box-shadow:0 10px 40px #7560d733}.welcome h1{font-size:27px;margin:22px 0 9px}.welcome p{color:var(--muted);font-size:14px;line-height:1.7;max-width:430px}.suggestions{display:flex;flex-wrap:wrap;justify-content:center;gap:9px;margin-top:20px;max-width:580px}.suggestion{background:#171e34;border:1px solid var(--border);color:#d7d9e9;border-radius:20px;padding:10px 14px;font-size:12px}.suggestion:hover{border-color:var(--purple);background:#211d3c}
 .message{display:flex;width:100%;gap:11px;align-items:flex-start;margin:23px 0}.message.user{justify-content:flex-end}.message.user .avatar{order:2}.message.user .bubble{order:1;background:#292448;border:1px solid #40366d;border-radius:17px 5px 17px 17px}.message.assistant .bubble{background:transparent;border:0;padding:5px 0;max-width:100%;width:min(100%,760px)}.avatar{width:32px;height:32px;flex-shrink:0;border-radius:11px;display:grid;place-items:center;background:#282247;color:#c9bbff;font-size:14px;font-weight:800}.message.user .avatar{background:#38305d;color:white}.bubble{max-width:min(78%,650px);padding:13px 16px;border-radius:5px 17px 17px 17px;font-size:14px;line-height:1.75;overflow-wrap:anywhere}.bubble p{margin:0 0 10px}.bubble pre{background:#080c18;border:1px solid var(--border);padding:13px;border-radius:10px;overflow-x:auto;white-space:pre-wrap;margin:0}.code-block{margin:12px 0;border:1px solid var(--border);border-radius:11px;overflow:hidden;background:#080c18}.code-head{display:flex;justify-content:space-between;align-items:center;padding:7px 10px;background:#151b2c;color:#aeb5cc;font-size:11px}.code-head button{border:1px solid #3a4260;background:#202741;color:#e9e9fa;border-radius:7px;padding:5px 9px;font-size:11px}.bubble code:not(pre code){background:#22283d;padding:2px 5px;border-radius:5px;font-family:monospace}.message-tools{display:flex;gap:7px;margin-top:7px;opacity:.75}.message-tools button{background:transparent;border:0;color:#aeb5cc;font-size:11px;padding:4px}.typing{color:var(--muted);font-size:13px;padding:10px 0}
 .composer-area{position:relative;flex-shrink:0;padding:10px clamp(12px,4vw,34px) 18px;background:linear-gradient(transparent,var(--bg) 22%)}.quick-tools{display:none;position:absolute;left:clamp(12px,4vw,34px);bottom:calc(100% - 2px);z-index:25;width:min(330px,calc(100vw - 28px));margin:0;padding:10px;background:#171e34;border:1px solid #343c59;border-radius:17px;box-shadow:0 16px 45px #0009;flex-direction:column;gap:4px;max-height:min(72vh,520px);overflow-y:auto}.quick-tools.open{display:flex}.tools-menu-heading{font-size:13px;font-weight:700;color:#f5f3ff;padding:7px 10px 9px}.tools-menu-label{font-size:9px;font-weight:800;letter-spacing:1.1px;color:#858eaa;padding:8px 10px 4px}.tools-menu-divider{height:1px;background:#2b3450;margin:6px 3px}.tool-button{display:flex;align-items:center;gap:11px;width:100%;text-align:left;padding:10px;border:0;background:transparent;border-radius:11px;color:#d7d9e9;font-size:12px}.tool-button:hover{background:#252d48}.tool-button>span:last-child{display:flex;flex-direction:column;gap:3px;min-width:0}.tool-button strong{font-size:12px;font-weight:600;color:#f0f1ff}.tool-button small{font-size:10px;color:#929bb5}.tool-icon{width:34px;height:34px;flex:0 0 34px;display:grid;place-items:center;border:1px solid #39425f;border-radius:10px;background:#222a43;color:#d8ceff;font-size:18px}.attachment-preview{max-width:980px;margin:0 auto 8px;display:flex;align-items:flex-start;gap:10px;padding:2px 0 9px;overflow-x:auto;flex-wrap:nowrap;scrollbar-width:thin}.attachment-chip{position:relative;display:flex;flex:0 0 auto;align-items:center;gap:8px;width:178px;min-height:76px;max-width:178px;padding:8px 30px 8px 8px;border:1px solid #39425f;border-radius:13px;background:#171e34;color:#e8eaff;font-size:11px}.attachment-chip img{width:58px;height:58px;flex:0 0 58px;object-fit:cover;border-radius:8px;background:#0b1020}.attachment-chip span{min-width:0;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.35}.attachment-chip button{position:absolute;right:6px;top:5px;width:21px;height:21px;border-radius:50%;background:#303852;color:#fff;border:0;font-size:15px;line-height:1}.composer{max-width:980px;min-height:58px;margin:0 auto;background:#171e34;border:1px solid #343c59;border-radius:23px;padding:9px 10px;display:flex;align-items:flex-end;gap:8px;box-shadow:0 8px 28px #0003}.composer:focus-within{border-color:#7763d1}.plus-button{width:39px;height:39px;flex-shrink:0;border:1px solid #414a68;border-radius:50%;background:#222a43;color:#fff;font-size:25px;line-height:1;display:grid;place-items:center;transition:transform .18s,background .18s}.plus-button.active{transform:rotate(45deg);background:#3b3268;border-color:#7763d1}#messageInput{flex:1;min-width:0;resize:none;max-height:180px;min-height:39px;border:0;outline:none;background:transparent;color:white;font-size:14px;line-height:1.6;padding:7px 3px}#messageInput::placeholder{color:#858da7}.send-button{width:38px;height:38px;flex-shrink:0;border:0;border-radius:12px;background:var(--purple);color:white;font-size:19px;font-weight:700}.send-button:hover{background:var(--purple2)}.send-button:disabled{opacity:.4;cursor:not-allowed}.composer-note{text-align:center;color:#727b95;font-size:10px;margin:9px 0 0}.save-status{max-width:980px;margin:5px auto 0;color:#8892ac;font-size:10px;min-height:13px}
-.photo-mode-panel{max-width:980px;margin:0 auto 9px;padding:11px 13px;border:1px solid #6556a5;background:#211d3c;border-radius:15px;display:none}.photo-mode-panel.active{display:block}.photo-mode-top{display:flex;align-items:center;justify-content:space-between;gap:10px}.photo-mode-title{font-size:12px;font-weight:700;color:#eee9ff}.photo-mode-cancel{border:1px solid #574c82;background:#302954;color:#fff;border-radius:8px;padding:6px 10px;font-size:11px}.photo-mode-help{font-size:10px;color:#b8b0d9;margin:6px 0 9px}.photo-options{display:flex;gap:8px;flex-wrap:wrap}.photo-options select{min-width:0;flex:1;padding:8px 9px;border:1px solid #454064;border-radius:9px;background:#11172a;color:white;font-size:11px}.photo-identity-note{font-size:10px;color:#c8c2e5;margin-top:8px}.photo-preview{max-width:980px;margin:0 auto 8px;display:none;align-items:center;gap:10px;padding:9px 11px;border:1px solid #4a416f;border-radius:13px;background:#171e34}.photo-preview.active{display:flex}.photo-preview img{width:64px;height:64px;object-fit:cover;border-radius:9px}.photo-preview-info{min-width:0;flex:1}.photo-preview-info strong{display:block;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.photo-preview-info small{display:block;color:#9c94bf;font-size:10px;margin-top:4px}.photo-preview button{border:0;background:#34304d;color:#fff;border-radius:8px;padding:7px 10px;font-size:11px}
+.photo-mode-panel{max-width:980px;margin:0 auto 9px;padding:11px 13px;border:1px solid #6556a5;background:#211d3c;border-radius:15px;display:none}.photo-mode-panel.active{display:block}.photo-mode-top{display:flex;align-items:center;justify-content:space-between;gap:10px}.photo-mode-title{font-size:12px;font-weight:700;color:#eee9ff}.photo-mode-cancel{border:1px solid #574c82;background:#302954;color:#fff;border-radius:8px;padding:6px 10px;font-size:11px}.photo-mode-help{font-size:10px;color:#b8b0d9;margin:6px 0 9px}.photo-options{display:flex;gap:8px;flex-wrap:wrap}.photo-options select{min-width:0;flex:1;padding:8px 9px;border:1px solid #454064;border-radius:9px;background:#11172a;color:white;font-size:11px}.photo-identity-note{font-size:10px;color:#c8c2e5;margin-top:8px}.photo-command-library{margin-top:11px;border-top:1px solid #393354;padding-top:10px}.photo-command-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11px;font-weight:700;color:#eee9ff;margin-bottom:8px}.photo-command-search{width:100%;padding:9px 10px;border:1px solid #454064;border-radius:9px;background:#11172a;color:white;font-size:11px;outline:none}.photo-command-search:focus{border-color:var(--purple)}.photo-command-groups{display:grid;grid-template-columns:1fr;gap:9px;max-height:230px;overflow-y:auto;padding:8px 2px 2px}.photo-command-category{font-size:9px;font-weight:800;letter-spacing:.8px;text-transform:uppercase;color:#9992bd;margin:2px 0 6px}.photo-command-list{display:flex;gap:6px;flex-wrap:wrap}.photo-command-chip{border:1px solid #494267;background:#19172e;color:#e5e0ff;border-radius:20px;padding:7px 9px;font-size:10px;cursor:pointer}.photo-command-chip:hover{background:#302653;border-color:#8b75ed}.photo-command-empty{font-size:10px;color:#929bb5;padding:8px 2px}.photo-preview{max-width:980px;margin:0 auto 8px;display:none;align-items:center;gap:10px;padding:9px 11px;border:1px solid #4a416f;border-radius:13px;background:#171e34}.photo-preview.active{display:flex}.photo-preview img{width:64px;height:64px;object-fit:cover;border-radius:9px}.photo-preview-info{min-width:0;flex:1}.photo-preview-info strong{display:block;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.photo-preview-info small{display:block;color:#9c94bf;font-size:10px;margin-top:4px}.photo-preview button{border:0;background:#34304d;color:#fff;border-radius:8px;padding:7px 10px;font-size:11px}
 .message-media{margin-top:10px;max-width:min(100%,560px)}.message-media img{display:block;width:auto;max-width:100%;max-height:440px;object-fit:contain;border-radius:13px;border:1px solid #343c59;background:#090d19}.media-caption{font-size:11px;color:#aeb5cc;margin-top:7px;overflow-wrap:anywhere}.media-actions{display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap}.media-actions a,.media-actions button{font-size:11px;color:#d9d2ff;text-decoration:none;border:1px solid #3b4260;background:#171e34;border-radius:8px;padding:7px 10px;cursor:pointer}.message-attachments{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.message-file{display:flex;align-items:center;gap:9px;max-width:260px;padding:8px 10px;border:1px solid #3a4260;border-radius:12px;background:#171e34;font-size:11px;color:#dce0f0}.message-file img{width:48px;height:48px;object-fit:cover;border-radius:8px}.message-file .file-meta{min-width:0}.message-file strong{display:block;max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}.message-file small{color:#929bb5}.inline-progress{display:flex;align-items:center;gap:10px;color:#b9bfd3;font-size:12px;padding:12px 0}.progress-dot{width:9px;height:9px;border-radius:50%;background:#a18aff;box-shadow:0 0 0 5px #a18aff22;animation:dripPulse 1.2s infinite}@keyframes dripPulse{50%{opacity:.35;transform:scale(.8)}}
 .modal-backdrop{position:fixed;inset:0;background:#000b;display:none;align-items:center;justify-content:center;padding:18px;z-index:30;overflow:auto}.modal-backdrop.show{display:flex}.modal{width:100%;max-width:530px;max-height:90dvh;overflow:auto;background:#151b2e;border:1px solid var(--border);border-radius:19px;padding:22px;box-shadow:0 20px 80px #0008}.modal h2{font-size:20px;margin:0 0 8px}.modal p{color:var(--muted);font-size:13px;line-height:1.6}.modal input,.modal textarea{width:100%;padding:12px;margin:7px 0;border-radius:10px;background:#0e1425;border:1px solid var(--border);color:white;outline:none}.modal textarea{min-height:110px;resize:vertical}.modal input:focus,.modal textarea:focus{border-color:var(--purple)}.modal-button{width:100%;padding:12px;border:0;border-radius:10px;background:var(--purple);color:white;font-weight:700;margin-top:9px}.modal-button:disabled{opacity:.5;cursor:not-allowed}.modal-secondary{width:100%;padding:11px;border:1px solid var(--border);border-radius:10px;background:transparent;color:white;margin-top:8px}.modal-close{float:right;background:transparent;border:0;color:#aaa;font-size:22px}.modal-status{font-size:12px;color:#c3c8dc;min-height:18px;margin:10px 0}.modal-preview{display:none;margin-top:12px}.modal-preview img{width:100%;max-height:420px;object-fit:contain;border-radius:12px;background:#090d19}.download-link{display:inline-block;margin-top:10px;color:#c6baff;text-decoration:none;font-size:13px}.pdf-preview{display:none;max-height:300px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:#090d19;border:1px solid var(--border);padding:12px;border-radius:10px;color:#d9dcee;font-size:12px;line-height:1.6}.creation-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px;margin-top:14px}.creation-card{border:1px solid var(--border);border-radius:11px;padding:8px;background:#0e1425;min-width:0}.creation-card img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:7px}.creation-card p{font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:6px 0}.creation-card button{font-size:10px;padding:5px 7px;border:1px solid var(--border);border-radius:6px;background:#171e34;color:white;margin-right:3px}.modal-close-row{display:flex;align-items:center;justify-content:space-between;gap:10px}.modal-close-row h2{margin:0}.modal-close-row .modal-close{float:none}.account-modal{max-width:390px}.account-modal input{margin:7px 0}#authMessage{font-size:12px;color:#ffaaaa;min-height:18px;margin-top:8px}
 @media(max-width:760px){.sidebar{position:fixed;left:0;top:0;bottom:0;transform:translateX(-105%);width:285px;box-shadow:15px 0 45px #0006}.sidebar.open{transform:translateX(0)}.menu-button{display:block}.topbar{padding:0 13px}.messages{padding:20px 14px 25px}.bubble{max-width:86%;font-size:13px}.composer-area{padding:8px 12px 13px}.welcome h1{font-size:23px}.modal{padding:17px}.mode-select{max-width:135px}.quick-tools{left:12px}.message.assistant .bubble{width:100%}.message.user .bubble{max-width:88%}.message-media img{max-height:360px}}
@@ -72,6 +72,11 @@
           </select>
         </div>
         <div class="photo-identity-note">Identity protection is always ON: preserve the same face, facial features, skin tone, hairstyle and body proportions. No face reshaping or beautification.</div>
+        <div class="photo-command-library" aria-label="Photo command library">
+          <div class="photo-command-heading"><span>⚡ QUICK PHOTO COMMANDS</span><span style="font-weight:400;color:#aaa2cc">Tap to add</span></div>
+          <input class="photo-command-search" id="photoCommandSearch" type="search" placeholder="Search commands e.g. clones, smoke, studio..." autocomplete="off" aria-label="Search photo commands">
+          <div class="photo-command-groups" id="photoCommandGroups"></div>
+        </div>
       </div>
       <div class="photo-preview" id="photoPreview"><img id="photoPreviewImage" alt="Photo selected for editing"><div class="photo-preview-info"><strong id="photoPreviewName">Selected photo</strong><small>Ready for Create Photo</small></div><button id="removePhotoButton" type="button">Remove</button></div>
       <div class="attachment-preview" id="attachmentPreview"></div>
@@ -155,6 +160,111 @@ const photoBackgroundPrompts={
  grey:"Replace only the background with a clean neutral grey studio backdrop.",
  outdoor:"Replace the background with a believable natural outdoor portrait setting with realistic lighting and perspective."
 };
+
+const photoCommandLibrary = [
+ {category:"Clones & duplicates",items:[
+  ["/clones","Create several realistic duplicates of the same person, each clearly recognizable and with consistent identity."],
+  ["/multiple clones","Add multiple realistic copies of the subject, arranged naturally at different depths."],
+  ["/infinite clones","Create a long perspective sequence of repeated copies fading into the distance."],
+  ["/army clones","Arrange many consistent copies in organized rows like a cinematic crowd."],
+  ["/3D clones","Place realistic 3D-style duplicates in the scene while preserving the original person's identity."],
+  ["/giant clones","Add oversized realistic duplicates in the distant background for a surreal scale effect."],
+  ["/mini clones","Add small miniature copies of the subject around the main person."],
+  ["/clones climbing","Show several consistent copies climbing a giant rope in a dramatic vertical composition."],
+  ["/clones running","Show duplicate versions of the subject running through the scene in different positions."],
+  ["/clones flying","Show duplicate versions floating through the scene in a clearly fictional, cinematic way."],
+  ["/clones surrounding me","Arrange realistic duplicates around the main subject, keeping the original subject prominent."],
+  ["/clones in different poses","Give each duplicate a distinct natural pose while keeping the same identity and outfit."]
+ ]},
+ {category:"Smoke & atmosphere",items:[
+  ["/black smoke","Add thick, dramatic black smoke swirling behind and around the subject without obscuring the face."],
+  ["/white smoke","Add soft white cinematic smoke around the background and edges."],
+  ["/color smoke","Add vibrant coloured smoke clouds behind the subject."],
+  ["/purple smoke","Add rich purple smoke with realistic depth and soft light."],
+  ["/blue smoke","Add deep blue smoke drifting through the background."],
+  ["/fog effect","Add subtle atmospheric fog with realistic depth."],
+  ["/glowing particles","Add small cinematic glowing particles floating around the scene."],
+  ["/electric aura","Add a subtle stylized electric energy aura around the subject."]
+ ]},
+ {category:"Backgrounds & locations",items:[
+  ["/change background","Replace only the background; keep the subject, pose and clothing unchanged."],
+  ["/luxury mansion","Place the subject in front of a realistic modern luxury mansion."],
+  ["/Dubai city","Use a realistic Dubai skyline as the background."],
+  ["/Nairobi city","Use a realistic Nairobi city skyline and urban atmosphere."],
+  ["/Machakos town","Place the subject in a realistic Machakos town setting."],
+  ["/pink studio","Create a clean professional pink photography studio background."],
+  ["/white studio","Create a seamless bright white professional studio background."],
+  ["/black studio","Create a deep black professional portrait studio background."],
+  ["/beach","Place the subject on a realistic bright beach."],
+  ["/rooftop","Place the subject on a modern city rooftop with a believable skyline."]
+ ]},
+ {category:"Professional photography",items:[
+  ["/DSLR quality","Give the photo a natural professional DSLR look with realistic lens depth."],
+  ["/8K quality","Improve fine detail and clarity while keeping the image photorealistic."],
+  ["/sharp focus","Improve focus and fine detail without inventing facial features."],
+  ["/professional lighting","Apply balanced professional portrait lighting and realistic shadows."],
+  ["/natural skin texture","Preserve pores and natural skin texture; do not smooth or retouch the face."],
+  ["/cinematic lighting","Apply cinematic but realistic lighting while preserving natural colours."],
+  ["/HDR photography","Improve dynamic range gently without oversaturation or artificial effects."],
+  ["/colour correction","Correct white balance and colours naturally."]
+ ]},
+ {category:"Clothing & accessories",items:[
+  ["/change outfit","Change only the clothing as described by the user; keep face and body identity unchanged."],
+  ["/black suit","Replace the outfit with a realistic, well-fitted black suit."],
+  ["/white suit","Replace the outfit with a realistic, well-fitted white suit."],
+  ["/streetwear","Use a modern streetwear outfit while preserving the person's identity."],
+  ["/hoodie","Change the top to a realistic hoodie."],
+  ["/sunglasses","Add realistic sunglasses without changing the face."],
+  ["/gold chain","Add a realistic gold chain accessory."],
+  ["/wristwatch","Add a realistic wristwatch."]
+ ]},
+ {category:"Cinematic & fantasy",items:[
+  ["/superhero","Create a fictional superhero-style cinematic scene around the subject."],
+  ["/floating in air","Create a believable fantasy effect of the subject floating above the ground."],
+  ["/walking on clouds","Place the subject walking across soft clouds in a fantasy scene."],
+  ["/underwater","Create a fictional underwater portrait scene with realistic lighting."],
+  ["/space adventure","Place the subject in a cinematic outer-space environment."],
+  ["/realistic 3D","Give the scene a polished realistic 3D cinematic treatment."],
+  ["/movie poster","Compose the image like a professional cinematic movie poster; do not add text unless requested."]
+ ]},
+ {category:"Clone arrangements",items:[
+  ["/clones in a circle","Arrange duplicates in a circle around the main subject."],
+  ["/clones in a straight line","Arrange duplicates in a clear receding line behind the main subject."],
+  ["/clones above me","Place duplicates at higher levels in the background, creating strong depth."],
+  ["/clones sitting together","Show duplicates sitting together in a natural group arrangement."],
+  ["/clones taking selfies","Show duplicates taking selfies together in a playful realistic scene."],
+  ["/clones covering the background","Fill the background with many consistent duplicates while keeping the main subject clear."]
+ ]},
+ {category:"Protect my original identity",items:[
+  ["/preserve my face","Preserve the exact original face and identity."],
+  ["/keep original identity","Keep the same person, with no identity changes."],
+  ["/keep original skin tone","Keep the original skin tone unchanged."],
+  ["/keep original facial features","Keep eyes, nose, lips, jaw and facial structure unchanged."],
+  ["/keep original hairstyle","Keep the original hairstyle and hairline unchanged."],
+  ["/keep original body proportions","Keep the original body proportions and natural shape unchanged."],
+  ["/no face reshaping","Do not reshape, beautify, slim or modify the face."],
+  ["/photorealistic","Keep the final result convincingly photorealistic."]
+ ]}
+];
+function renderPhotoCommandLibrary(){
+ const host=$("photoCommandGroups"),query=($("photoCommandSearch")?.value||"").trim().toLowerCase();
+ if(!host)return;host.innerHTML="";let matches=0;
+ photoCommandLibrary.forEach(group=>{
+  const items=group.items.filter(([label,description])=>!query||(label+" "+description+" "+group.category).toLowerCase().includes(query));
+  if(!items.length)return;matches+=items.length;
+  const section=document.createElement("section"),heading=document.createElement("div"),list=document.createElement("div");
+  heading.className="photo-command-category";heading.textContent=group.category;list.className="photo-command-list";
+  items.forEach(([label,description])=>{const button=document.createElement("button");button.type="button";button.className="photo-command-chip";button.textContent=label;button.title=description;button.addEventListener("click",()=>{
+   const input=$("messageInput"),current=input.value.trim(),addition=description;
+   input.value=current?current+"; "+addition:addition;input.focus();input.style.height="auto";input.style.height=Math.min(input.scrollHeight,180)+"px";
+  });list.append(button)});
+  section.append(heading,list);host.append(section);
+ });
+ if(!matches){const empty=document.createElement("div");empty.className="photo-command-empty";empty.textContent="No matching commands. Try another keyword.";host.append(empty)}
+}
+$("photoCommandSearch")?.addEventListener("input",renderPhotoCommandLibrary);
+renderPhotoCommandLibrary();
+
 function setPhotoMode(on){photoMode=!!on;$("photoModePanel").classList.toggle("active",photoMode);$("messageInput").placeholder=photoMode?"Describe exactly how you want this photo edited...":"Message DRIPSCALLION AI...";if(!photoMode){selectedPhotoFile=null;$("photoPreview").classList.remove("active");$("photoPreviewImage").removeAttribute("src");$("photoInput")?.remove();$("photoStyle").value="enhance";$("photoBackground").value="original"}}
 function choosePhoto(){let input=$("photoInput");if(!input){input=document.createElement("input");input.type="file";input.id="photoInput";input.accept="image/jpeg,image/png,image/webp";input.hidden=true;document.body.append(input);input.addEventListener("change",()=>{const f=input.files?.[0];if(!f)return;if(!["image/jpeg","image/png","image/webp"].includes(f.type)){alert("Please select a JPEG, PNG or WebP photo.");input.value="";return}if(f.size>5*1024*1024){alert("Please choose a photo under 5 MB.");input.value="";return}selectedPhotoFile=f;$("photoPreviewImage").src=URL.createObjectURL(f);$("photoPreviewName").textContent=f.name;$("photoPreview").classList.add("active");$("messageInput").focus()})}input.value="";input.click()}
 function buildPhotoEditingPrompt(userInstructions){const style=$("photoStyle").value,bg=$("photoBackground").value;return[
