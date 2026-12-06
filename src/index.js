@@ -411,6 +411,84 @@ export default {
       }
     }
 
+    // Complete-movie orchestration proxy. GPU endpoints and bearer tokens stay server-side.
+    const movieBase = env.MOVIE_ORCHESTRATOR_URL;
+    const movieHeaders = {};
+    if (env.MOVIE_ORCHESTRATOR_TOKEN) movieHeaders.Authorization = "Bearer " + env.MOVIE_ORCHESTRATOR_TOKEN;
+    const validMovieId = value => typeof value === "string" && value.length <= 120 && /^[a-f0-9-]+$/i.test(value);
+
+    if (url.pathname === "/api/movie/status" && request.method === "GET") {
+      if (!movieBase || !env.MOVIE_ORCHESTRATOR_TOKEN) return jsonResponse({ error: "Movie Orchestrator URL/token are not configured." }, 503, cors);
+      const movieId = url.searchParams.get("movie_id");
+      if (!validMovieId(movieId)) return jsonResponse({ error: "A valid movie ID is required." }, 400, cors);
+      try {
+        const base = new URL(movieBase);
+        if (base.protocol !== "https:") throw new Error("Movie Orchestrator must use HTTPS.");
+        const upstream = await fetch(new URL("/v1/movies/" + encodeURIComponent(movieId), base), { headers: movieHeaders, redirect: "error" });
+        const data = await upstream.json().catch(() => ({}));
+        return jsonResponse(data, upstream.status, cors);
+      } catch (error) { return jsonResponse({ error: error.message || "Movie status check failed." }, 502, cors); }
+    }
+
+    if (url.pathname === "/api/movie/file" && request.method === "GET") {
+      if (!movieBase || !env.MOVIE_ORCHESTRATOR_TOKEN) return jsonResponse({ error: "Movie Orchestrator URL/token are not configured." }, 503, cors);
+      const movieId = url.searchParams.get("movie_id");
+      if (!validMovieId(movieId)) return jsonResponse({ error: "A valid movie ID is required." }, 400, cors);
+      try {
+        const base = new URL(movieBase);
+        if (base.protocol !== "https:") throw new Error("Movie Orchestrator must use HTTPS.");
+        const upstream = await fetch(new URL("/v1/movies/" + encodeURIComponent(movieId) + "/file", base), { headers: movieHeaders, redirect: "error" });
+        if (!upstream.ok) {
+          const data = await upstream.json().catch(() => ({}));
+          return jsonResponse({ error: data.detail || data.error || "Movie file is not ready." }, upstream.status, cors);
+        }
+        const headers = new Headers(cors);
+        headers.set("Content-Type", "video/mp4");
+        headers.set("Content-Disposition", 'attachment; filename="dripscallion-movie.mp4"');
+        headers.set("Cache-Control", "no-store");
+        return new Response(upstream.body, { status: 200, headers });
+      } catch (error) { return jsonResponse({ error: error.message || "Movie download failed." }, 502, cors); }
+    }
+
+    if (url.pathname === "/api/movie" && request.method === "DELETE") {
+      if (!movieBase || !env.MOVIE_ORCHESTRATOR_TOKEN) return jsonResponse({ error: "Movie Orchestrator URL/token are not configured." }, 503, cors);
+      const movieId = url.searchParams.get("movie_id");
+      if (!validMovieId(movieId)) return jsonResponse({ error: "A valid movie ID is required." }, 400, cors);
+      try {
+        const base = new URL(movieBase);
+        if (base.protocol !== "https:") throw new Error("Movie Orchestrator must use HTTPS.");
+        const upstream = await fetch(new URL("/v1/movies/" + encodeURIComponent(movieId), base), { method: "DELETE", headers: movieHeaders, redirect: "error" });
+        const data = await upstream.json().catch(() => ({}));
+        return jsonResponse(data, upstream.status, cors);
+      } catch (error) { return jsonResponse({ error: error.message || "Movie cleanup failed." }, 502, cors); }
+    }
+
+    if (url.pathname === "/api/movie" && request.method === "POST") {
+      if (!movieBase || !env.MOVIE_ORCHESTRATOR_TOKEN) return jsonResponse({ error: "Movie Orchestrator URL/token are not configured. No GPU job was submitted." }, 503, cors);
+      const title = typeof body?.title === "string" ? body.title.slice(0, 160) : "DRIPSCALLION Movie";
+      if (!Array.isArray(body?.scenes) || body.scenes.length < 1 || body.scenes.length > 120) return jsonResponse({ error: "Send between 1 and 120 movie scenes." }, 400, cors);
+      const scenes = [];
+      for (const scene of body.scenes) {
+        const prompt = typeof scene?.prompt === "string" ? scene.prompt.trim() : "";
+        const seconds = Number.parseInt(scene?.seconds, 10);
+        if (!prompt || prompt.length > 5000 || !Number.isFinite(seconds) || seconds < 4 || seconds > 12) return jsonResponse({ error: "Each scene needs a prompt (max 5000 chars) and duration from 4 to 12 seconds." }, 400, cors);
+        scenes.push({ prompt, seconds });
+      }
+      try {
+        const base = new URL(movieBase);
+        if (base.protocol !== "https:") throw new Error("Movie Orchestrator must use HTTPS.");
+        const upstream = await fetch(new URL("/v1/movies", base), {
+          method: "POST",
+          headers: { ...movieHeaders, "Content-Type": "application/json" },
+          body: JSON.stringify({ title, scenes }),
+          redirect: "error"
+        });
+        const data = await upstream.json().catch(() => ({}));
+        if (!upstream.ok) return jsonResponse({ error: data.detail || data.error || "Movie Orchestrator rejected the request." }, upstream.status, cors);
+        return jsonResponse({ movieId: data.movie_id, status: data.status || "queued", scenes: data.scenes || scenes.length }, 202, cors);
+      } catch (error) { return jsonResponse({ error: error.message || "Could not reach Movie Orchestrator." }, 502, cors); }
+    }
+
     if (!url.pathname.startsWith("/api/")) {
       return jsonResponse({
         error: "Route not found."
