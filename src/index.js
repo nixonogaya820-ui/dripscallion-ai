@@ -417,6 +417,17 @@ export default {
     if (env.MOVIE_ORCHESTRATOR_TOKEN) movieHeaders.Authorization = "Bearer " + env.MOVIE_ORCHESTRATOR_TOKEN;
     const validMovieId = value => typeof value === "string" && value.length <= 120 && /^[a-f0-9-]+$/i.test(value);
 
+    if (url.pathname === "/api/movie/health" && request.method === "GET") {
+      if (!movieBase || !env.MOVIE_ORCHESTRATOR_TOKEN) return jsonResponse({ ready: false, error: "Movie Orchestrator URL/token are not configured." }, 503, cors);
+      try {
+        const base = new URL(movieBase);
+        if (base.protocol !== "https:") throw new Error("Movie Orchestrator must use HTTPS.");
+        const upstream = await fetch(new URL("/health", base), { headers: { "Cache-Control": "no-store" }, redirect: "error" });
+        const data = await upstream.json().catch(() => ({}));
+        return jsonResponse(data, upstream.status, cors);
+      } catch (error) { return jsonResponse({ ready: false, error: error.message || "Movie Orchestrator health check failed." }, 502, cors); }
+    }
+
     if (url.pathname === "/api/movie/status" && request.method === "GET") {
       if (!movieBase || !env.MOVIE_ORCHESTRATOR_TOKEN) return jsonResponse({ error: "Movie Orchestrator URL/token are not configured." }, 503, cors);
       const movieId = url.searchParams.get("movie_id");
