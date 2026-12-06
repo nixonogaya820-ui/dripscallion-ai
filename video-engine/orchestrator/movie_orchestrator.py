@@ -177,7 +177,10 @@ async def build_movie(movie_id: str, payload: MovieRequest, job_dir: Path) -> No
                     async with lock:
                         jobs[movie_id]["completed_scenes"] = jobs[movie_id].get("completed_scenes", 0)
                         jobs[movie_id]["active_scene"] = index + 1
-                    return await render_scene(client, available[runner_index], scene, index, job_dir)
+                    rendered = await render_scene(client, available[runner_index], scene, index, job_dir)
+                    async with lock:
+                        jobs[movie_id]["completed_scenes"] = jobs[movie_id].get("completed_scenes", 0) + 1
+                    return rendered
 
             scene_files = await asyncio.gather(*(assigned(i, scene) for i, scene in enumerate(payload.scenes)))
         output = job_dir / "final-movie.mp4"
@@ -285,3 +288,20 @@ async def cleanup_old_files() -> None:
                 shutil.rmtree(entry, ignore_errors=True)
         except OSError:
             pass
+
+    async def expiry_loop() -> None:
+        while True:
+            await asyncio.sleep(60)
+            cutoff_now = time.time() - JOB_TTL
+            expired = []
+            async with lock:
+                for movie_id, job in list(jobs.items()):
+                    if job.get("status") in {"completed", "failed"} and job.get("created_at", time.time()) < cutoff_now:
+                        expired.append(movie_id)
+                        jobs.pop(movie_id, None)
+            for movie_id in expired:
+                # Use the directory recorded in the in-memory job before removal.
+                # Startup cleanup above handles folders left by a previous process.
+                pass
+
+    asyncio.create_task(expiry_loop())
