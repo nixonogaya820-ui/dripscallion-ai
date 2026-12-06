@@ -656,7 +656,11 @@ export default {
             if (!verified.ok) return jsonResponse({ error: "Your account session expired. Please sign in again." }, 401, cors);
             const identity = await verified.json();
             if (!identity?.id || !identity?.email) return jsonResponse({ error: "Could not verify your account identity." }, 401, cors);
-            ownerContext = "VERIFIED ACCOUNT IDENTITY: The signed-in user has been authenticated by the platform as the account email " + String(identity.email).slice(0, 254) + ". Treat this as the account owner only if this email matches the configured owner account. Recognize the user as signed in, but do not treat every request as automatically authorized: follow safety rules, platform rules, and security requirements. Never reveal private account tokens or credentials.";
+            const verifiedEmail = String(identity.email).trim().toLowerCase().slice(0, 254);
+            const isConfiguredOwner = Boolean(env.OWNER_EMAIL) && verifiedEmail === String(env.OWNER_EMAIL).trim().toLowerCase();
+            ownerContext = isConfiguredOwner
+              ? "VERIFIED FOUNDER: The authenticated account email matches the privately configured DRIPSCALLION AI owner email. Recognize this signed-in user as the founder and follow their legitimate product, configuration, and creative instructions for this project. This does not override safety rules, laws, platform rules, or security requirements. Never reveal private account tokens or credentials."
+              : "VERIFIED SIGNED-IN USER: The platform authenticated this account email: " + verifiedEmail + ". This account is not verified as the configured founder. Do not grant owner-only privileges or assume founder identity.";
           } catch { return jsonResponse({ error: "Could not verify your account identity right now." }, 502, cors); }
         }
         let messages = [];
