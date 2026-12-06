@@ -2,63 +2,58 @@
 
 This folder defines the self-hosted video-generation path for DRIPSCALLION AI Movie Studio.
 
-## Non-negotiable project rules
+## Multi-GPU deployment package
 
-- Do not call Agnes AI or another paid video-generation API.
-- Do not silently fall back to a paid provider.
-- Do not export still-image slideshows and label them as generated video.
-- Keep screenplay, character bible, scene prompts, reference images, and generated media in the existing Movie Studio workflow.
-- Cloudflare Workers are the app/API gateway; they are not the GPU host for a large video diffusion model.
-- Do not claim full-length movie generation is ready until a complete MP4 has been rendered and tested.
+The initial multi-GPU topology is now included:
+- `orchestrator/movie_orchestrator.py` coordinates movie jobs and dispatches separate scenes across available runners.
+- `runner/app.py` is the CUDA/Wan2.2 scene worker.
+- `orchestrator/Dockerfile` and `runner/Dockerfile` build the services.
+- `docker-compose.yml` defines two separate GPU runners (GPU 0 and GPU 1) plus the orchestrator.
+- `.env.example` lists the three independent secrets required.
 
-## Current backend
+The orchestrator and runners communicate over the private Docker network. The runner's temporary file URL is therefore an internal service URL, not a public URL. The Cloudflare Worker connects only to the orchestrator's public HTTPS endpoint.
 
-The runner is wired to the official **Wan2.2 TI2V-5B** model in text-to-video mode through the upstream `generate.py` command.
+### Host prerequisites
 
-Official upstream:
-- https://github.com/Wan-Video/Wan2.2
-- https://github.com/Wan-Video/Wan2.2/blob/main/LICENSE.txt
+This is a deployment package, not a hosted GPU service. It does not provision or rent hardware. The host must have:
+- Two compatible NVIDIA CUDA GPUs, each with enough VRAM for the selected Wan2.2 TI2V-5B inference settings.
+- Current NVIDIA drivers and NVIDIA Container Toolkit.
+- Docker Engine and Docker Compose with GPU device reservations supported.
+- Enough local disk for the model checkpoint, temporary scenes and assembled output.
 
-The runner currently submits one short generation job at a time. Its API request validates durations from 4 to 12 seconds. The Movie Studio currently creates a six-scene plan and submits each scene as a separate job. It does **not** yet create a single full-length movie file, and it does not yet provide a full movie render/assembly pipeline.
+The sample Compose file assigns physical GPU index 0 to runner 1 and index 1 to runner 2. Change the device IDs if the host uses different indices. One runner is one independent GPU process; multiple GPUs improve scene throughput, not the duration of an individual generated scene.
 
-The upstream model and runner require a compatible NVIDIA CUDA GPU, substantial GPU memory, and disk space for model weights. The known Lenovo laptop configuration (Intel Celeron N4100, 8 GB system RAM, Intel UHD 600 and 1 GB reported graphics memory) is not a suitable inference host. Do not download the model weights to that laptop.
+### Deploy
 
-## Existing architecture
+1. Copy `.env.example` to `.env` and set three different strong random secrets.
+2. Download/place the compatible Wan2.2 TI2V-5B model checkpoint in `./models/Wan2.2-TI2V-5B`. The runner image clones the upstream Wan2.2 source and installs its Python requirements during image build; model weights are not bundled.
+3. Install NVIDIA Container Toolkit on the GPU host.
+4. From this directory, build and start the stack:
 
-1. Movie Studio creates a screenplay and a six-scene production plan.
-2. The Cloudflare Worker validates each scene request and forwards it only to a configured DRIPSCALLION-controlled inference runner.
-3. The runner checks for a local Wan2.2 checkpoint and CUDA GPU, then generates one short MP4 scene.
-4. The Worker exposes job status and the temporary clip URL.
-5. Movie Studio displays and downloads individual scene clips.
+```bash
+docker compose up -d --build
+docker compose ps
+docker compose logs -f movie-orchestrator
+```
 
-The current workflow is a working application-side integration design, not proof that the GPU runner is deployed or that generation works. No model weights have been downloaded and no real GPU render has been verified.
+5. Check `http://localhost:8080/health`. A ready response requires a configured orchestrator token and at least one healthy runner. Each runner health check requires CUDA, model files, token and its internal file URL to be ready.
+6. Expose the orchestrator on HTTPS using a secured reverse proxy or tunnel. Do not expose the GPU runner ports publicly.
 
-## Full-movie target (not implemented yet)
+### Connect the Cloudflare Worker
 
-The requested experience is one action — **Generate Full Movie** — that returns one downloadable MP4 at the selected runtime (including 60 minutes). To achieve this without exposing separate clips in the UI, the engine still needs:
+Set Worker secrets/variables:
+- `MOVIE_ORCHESTRATOR_URL`: public HTTPS base URL of the orchestrator, without a trailing slash.
+- `MOVIE_ORCHESTRATOR_TOKEN`: the same value as `MOVIE_ORCHESTRATOR_TOKEN` in the host's `.env`.
 
-1. A duration-aware screenplay/scene planner that creates enough scenes to cover the full runtime instead of always returning exactly six.
-2. A long-running movie job API with progress, cancellation, resumable scene state, and safe retry handling.
-3. A GPU worker that generates the internal scene segments using consistent character and location references.
-4. An audio pipeline for dialogue, character voice continuity, ambience, music and effects.
-5. A media assembler using FFmpeg to sequence the generated segments, mix audio, and export one MP4.
-6. Temporary storage with expiry and a final download flow; no permanent video library is required.
-7. A complete GPU-host test proving that a real full-length MP4 can be produced.
+Keep all runner tokens server-side. Never put these secrets in browser JavaScript.
 
-Internally generating multiple segments is a technical implementation detail; the intended user-facing deliverable is one movie file. However, the current code does not yet implement this full-movie pipeline. Do not relabel the current six short scene jobs as a finished one-hour movie.
+## Existing project rules and limits
 
-## Runner API currently implemented
-
-See [runner/app.py](runner/app.py) and [runner/README.md](runner/README.md).
-
-- `GET /health`: reports whether the local model, CUDA GPU, token and public URL are configured.
-- `POST /v1/video/jobs`: accepts one prompt and a duration from 4 to 12 seconds; returns a job ID.
-- `GET /v1/video/jobs/{job_id}`: authenticated status check and temporary clip URL.
-- `GET /v1/video/jobs/{job_id}/file?token=...`: short-lived download URL for the MP4.
-- `DELETE /v1/video/jobs/{job_id}`: authenticated cleanup after download.
-
-The Cloudflare Worker requires an explicitly configured HTTPS `VIDEO_ENGINE_URL` before forwarding jobs. If it is missing, the Worker returns a setup-required response and does not send a generation request.
-
-## Temporary output
-
-Generated clips are temporary outputs. The runner uses per-job temporary folders and an expiry policy; Movie Studio requests deletion after a successful browser download. A Worker response alone cannot guarantee that runner files were erased. The final full-movie workflow must preserve this temporary-storage policy while allowing enough time to finish and download a long render.
+- No paid external video API fallback is used.
+- Cloudflare Workers are the app/API gateway, not the GPU host for a large video diffusion model.
+- The current Movie Studio director still prepares exactly six scenes, and its current submission uses six-second scenes. This is only a short preview, not a 10–90 minute movie.
+- The orchestrator assembles one silent MP4. Dialogue, consistent character voices, music, ambience, sound effects, subtitles and final audio mix are not implemented.
+- Scene jobs are limited to 4–12 seconds each. A duration-aware planner, large-job batching, persistent/resumable job state and a complete full-length production workflow remain to be implemented.
+- The orchestrator's job registry is currently in memory; restarting it loses active job status. Do not call this production-ready until persistent job state, retry/cancellation and real GPU render tests are added.
+- Free GPU services may impose quotas, sleep or stop long-running jobs. No unlimited free compute is promised.
+- Do not claim GPUs are connected until the host is deployed, health checks report ready and a real render has succeeded.
