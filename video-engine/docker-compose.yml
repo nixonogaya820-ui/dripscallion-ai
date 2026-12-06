@@ -6,7 +6,7 @@ services:
     environment:
       MOVIE_ORCHESTRATOR_TOKEN: ${MOVIE_ORCHESTRATOR_TOKEN}
       MOVIE_TEMP_DIR: /data/movie-temp
-      VIDEO_RUNNERS_JSON: '[{"url":"http://gpu-runner-1:8000","token":"${VIDEO_ENGINE_TOKEN_1}"},{"url":"http://gpu-runner-2:8000","token":"${VIDEO_ENGINE_TOKEN_2}"}]'
+      VIDEO_RUNNERS_JSON: "[{\\\"url\\\":\\\"http://gpu-runner-1:8000\\\",\\\"token\\\":\\\"${VIDEO_ENGINE_TOKEN_1}\\\"},{\\\"url\\\":\\\"http://gpu-runner-2:8000\\\",\\\"token\\\":\\\"${VIDEO_ENGINE_TOKEN_2}\\\"}]"
       SCENE_POLL_SECONDS: "5"
       SCENE_TIMEOUT_SECONDS: "3600"
       MOVIE_JOB_TTL_SECONDS: "3600"
@@ -31,7 +31,6 @@ services:
       MAX_QUEUED_JOBS: "1"
       WAN_T5_CPU: "true"
     volumes:
-      - ./Wan2.2:/app/Wan2.2:ro
       - ./models/Wan2.2-TI2V-5B:/app/models/Wan2.2-TI2V-5B:ro
       - runner-1-temp:/app/runtime-temp
     expose:
@@ -57,7 +56,6 @@ services:
       MAX_QUEUED_JOBS: "1"
       WAN_T5_CPU: "true"
     volumes:
-      - ./Wan2.2:/app/Wan2.2:ro
       - ./models/Wan2.2-TI2V-5B:/app/models/Wan2.2-TI2V-5B:ro
       - runner-2-temp:/app/runtime-temp
     expose:
