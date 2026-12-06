@@ -1,0 +1,76 @@
+services:
+  movie-orchestrator:
+    build:
+      context: ./orchestrator
+    restart: unless-stopped
+    environment:
+      MOVIE_ORCHESTRATOR_TOKEN: ${MOVIE_ORCHESTRATOR_TOKEN}
+      MOVIE_TEMP_DIR: /data/movie-temp
+      VIDEO_RUNNERS_JSON: '[{"url":"http://gpu-runner-1:8000","token":"${VIDEO_ENGINE_TOKEN_1}"},{"url":"http://gpu-runner-2:8000","token":"${VIDEO_ENGINE_TOKEN_2}"}]'
+      SCENE_POLL_SECONDS: "5"
+      SCENE_TIMEOUT_SECONDS: "3600"
+      MOVIE_JOB_TTL_SECONDS: "3600"
+    volumes:
+      - movie-temp:/data/movie-temp
+    ports:
+      - "8080:8080"
+    depends_on:
+      - gpu-runner-1
+      - gpu-runner-2
+
+  gpu-runner-1:
+    build:
+      context: ./runner
+    restart: unless-stopped
+    environment:
+      VIDEO_ENGINE_TOKEN: ${VIDEO_ENGINE_TOKEN_1}
+      PUBLIC_BASE_URL: http://gpu-runner-1:8000
+      WAN_REPO_DIR: /app/Wan2.2
+      WAN_MODEL_DIR: /app/models/Wan2.2-TI2V-5B
+      WAN_SIZE: 1280*704
+      MAX_QUEUED_JOBS: "1"
+      WAN_T5_CPU: "true"
+    volumes:
+      - ./Wan2.2:/app/Wan2.2:ro
+      - ./models/Wan2.2-TI2V-5B:/app/models/Wan2.2-TI2V-5B:ro
+      - runner-1-temp:/app/runtime-temp
+    expose:
+      - "8000"
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["0"]
+              capabilities: [gpu]
+
+  gpu-runner-2:
+    build:
+      context: ./runner
+    restart: unless-stopped
+    environment:
+      VIDEO_ENGINE_TOKEN: ${VIDEO_ENGINE_TOKEN_2}
+      PUBLIC_BASE_URL: http://gpu-runner-2:8000
+      WAN_REPO_DIR: /app/Wan2.2
+      WAN_MODEL_DIR: /app/models/Wan2.2-TI2V-5B
+      WAN_SIZE: 1280*704
+      MAX_QUEUED_JOBS: "1"
+      WAN_T5_CPU: "true"
+    volumes:
+      - ./Wan2.2:/app/Wan2.2:ro
+      - ./models/Wan2.2-TI2V-5B:/app/models/Wan2.2-TI2V-5B:ro
+      - runner-2-temp:/app/runtime-temp
+    expose:
+      - "8000"
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["1"]
+              capabilities: [gpu]
+
+volumes:
+  movie-temp:
+  runner-1-temp:
+  runner-2-temp:
