@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import asyncio
+import base64
+import binascii
 import os
 import secrets
 import shutil
@@ -48,6 +50,7 @@ class VideoJobRequest(BaseModel):
     seconds: int = Field(default=5, ge=4, le=12)
     width: int = Field(default=832, ge=256, le=1280)
     height: int = Field(default=480, ge=256, le=720)
+    image: str | None = Field(default=None, max_length=7 * 1024 * 1024)
 
 
 def require_auth(authorization: str | None) -> None:
@@ -88,6 +91,7 @@ def run_generation(job_id: str) -> None:
         job["started_at"] = time.time()
         output_path = Path(job["output_path"])
         prompt = job["prompt"]
+        image_path = Path(job["image_path"]) if job.get("image_path") else None
 
     ready, reason = wan_environment()
     if not ready:
@@ -109,6 +113,8 @@ def run_generation(job_id: str) -> None:
         "--offload_model", "True",
         "--save_file", str(output_path),
     ]
+    if image_path:
+        command.extend(["--image", str(image_path)])
     if WAN_T5_CPU:
         command.append("--t5_cpu")
 
@@ -237,6 +243,25 @@ def create_job(payload: VideoJobRequest, background: BackgroundTasks, authorizat
     job_dir = TEMP_DIR / job_id
     job_dir.mkdir(parents=True, exist_ok=False)
     output_path = job_dir / "generated-video.mp4"
+    image_path = None
+    if payload.image:
+        try:
+            header, encoded = payload.image.split(",", 1)
+            if header not in {"data:image/jpeg;base64", "data:image/png;base64", "data:image/webp;base64"}:
+                raise ValueError("Only JPEG, PNG and WebP reference images are supported.")
+            image_bytes = base64.b64decode(encoded, validate=True)
+            if not image_bytes or len(image_bytes) > 5 * 1024 * 1024:
+                raise ValueError("Reference image must be smaller than 5 MB.")
+            from PIL import Image
+            import io
+            with Image.open(io.BytesIO(image_bytes)) as im:
+                im.verify()
+            with Image.open(io.BytesIO(image_bytes)) as im:
+                im.convert("RGB").save(job_dir / "reference.jpg", format="JPEG", quality=92)
+            image_path = job_dir / "reference.jpg"
+        except (ValueError, binascii.Error, OSError) as exc:
+            shutil.rmtree(job_dir, ignore_errors=True)
+            raise HTTPException(status_code=400, detail="Invalid reference image: " + str(exc))
 
     file_token = secrets.token_urlsafe(32)
     record = {
@@ -246,11 +271,12 @@ def create_job(payload: VideoJobRequest, background: BackgroundTasks, authorizat
         "prompt": payload.prompt.strip(),
         "seconds": payload.seconds,
         "output_path": str(output_path),
+        "image_path": str(image_path) if image_path else None,
         "directory": str(job_dir),
         "file_token": file_token,
         "url": None,
         "error": None,
-        "model": "Wan2.2-TI2V-5B (text-to-video)",
+        "model": "Wan2.2-TI2V-5B (image-to-video)" if image_path else "Wan2.2-TI2V-5B (text-to-video)",
     }
     with jobs_lock:
         jobs[job_id] = record
