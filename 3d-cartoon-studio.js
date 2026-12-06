@@ -74,7 +74,7 @@
     const eyeScale={round:[.075,.095,.045],wide:[.09,.075,.045],narrow:[.09,.05,.045],sleepy:[.085,.06,.045]}[identity.eyes]||[.075,.095,.045];
     const body=mat(color),skin=mat(species==="human"?$("d3Skin").value:(species==="robot"?"#b9c9df":$("d3Skin").value)),dark=mat("#28243a"),white=mat("#fff"),black=mat("#171827"),nose=mat(species==="human"?"#9a5c55":"#35242a");
     const ear=(x,y,z,sx,sy,sz,material=skin)=>sphere(root,"ear",[x,y,z],[sx,sy,sz],material);
-    const eye=(x)=>{sphere(root,"eye",[x,.68,.45],[.075,.095,.045],black);sphere(root,"eyeHighlight",[x-.018,.71,.49],[.022,.027,.012],white)};
+    const eye=(x)=>{sphere(root,"eye",[x,.68,.45],eyeScale,black);sphere(root,"eyeHighlight",[x-.018,.71,.49],[.022,.027,.012],white)};
     if(species==="human"){
       sphere(root,"body",[0,-.32,0],[.48,.67,.34],body);sphere(root,"neck",[0,.25,0],[.16,.22,.16],skin);sphere(root,"head",[0,.65,0],[.56,.56,.48],skin);
       sphere(root,"hair",[0,1.02,-.05],[.57,.27,.49],dark);eye(-.19);eye(.19);sphere(root,"nose",[0,.55,.47],[.055,.075,.045],skin);sphere(root,"smile",[0,.42,.455],[.13,.025,.025],nose);
@@ -84,7 +84,7 @@
     }else{
       const animalColor=skin;
       sphere(root,"body",[0,-.32,0],[.56,.65,.38],body);
-      sphere(root,"head",[0,.58,.02],[.57,.53,.48],animalColor);
+      sphere(root,"head",[0,.58,.02],faceScale,animalColor);
       if(species==="cat"||species==="fox"||species==="rabbit"){
         const earH=species==="rabbit"?.48:.32,earW=species==="rabbit"?.13:.19;
         ear(-.34,1.02,0,earW,earH,.12);ear(.34,1.02,0,earW,earH,.12);
