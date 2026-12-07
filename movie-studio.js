@@ -260,8 +260,8 @@ Do not claim video has been rendered. Give a complete ending, no placeholders.`;
         ?"Polished 2D animated video, consistent character designs, clean linework, expressive acting, layered moving backgrounds, smooth frame-to-frame motion."
         :"Cinematic 3D animated video, original consistent 3D characters, detailed modeled environment, expressive natural acting, coherent body mechanics, cloth and hair motion, cinematic lighting.";
       frames=selected.map((part,i)=>{
-        const clean=part.replace(/\\s+/g," ").trim().slice(0,3900);
-        const prompt="Generate a continuous 6-second TEXT-TO-VIDEO scene directly from this screenplay excerpt. "+style+" Show visible movement throughout the clip, not a still image, slideshow or montage. Preserve character identity, wardrobe, props, location and story continuity. Use natural human movement and believable camera motion. No captions or written text. Do not invent dialogue; use only dialogue present in the excerpt.\\nSCREENPLAY EXCERPT: "+clean;
+        const clean=part.replace(/\s+/g," ").trim().slice(0,3900);
+        const prompt="Generate a continuous 6-second TEXT-TO-VIDEO scene directly from this screenplay excerpt. "+style+" Show visible movement throughout the clip, not a still image, slideshow or montage. Preserve character identity, wardrobe, props, location and story continuity. Use natural human movement and believable camera motion. No captions or written text. Do not invent dialogue; use only dialogue present in the excerpt.\nSCREENPLAY EXCERPT: "+clean;
         return {sceneId:"scene_"+String(i+1).padStart(3,"0"),title:"Scene "+(i+1),prompt,sourceExcerpt:clean,characterIds:[],audioCues:{}};
       });
       renderFrames();
