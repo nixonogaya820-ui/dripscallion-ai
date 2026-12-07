@@ -82,7 +82,7 @@
     </section>`;
   document.body.appendChild(overlay);
   const $ = id => document.getElementById(id);
-  let latest = "", latestTitle = "DRIPSCALLION Movie", frames = [], busy = false, animationPhoto = null, animationPhotoName = "", photoAnimationBlobUrl = null;
+  let latest = "", latestTitle = "DRIPSCALLION Movie", frames = [], busy = false, animationPhoto = null, animationPhotoName = "", photoAnimationBlobUrl = null, finalMovieUrl = null, currentMovieId = null;
   function close(){ if(!busy) overlay.classList.remove("open"); }
   function show(){ overlay.classList.add("open"); renderProjects(); }
   function readProjects(){try{return JSON.parse(localStorage.getItem(STORE_KEY)||"[]")}catch{return []}}
@@ -97,6 +97,25 @@
   }
   function renderFrames(){
     const box=$("dmScenes");box.innerHTML="";
+    if(finalMovieUrl){
+      const finalCard=document.createElement("div");finalCard.className="dm-scene";
+      const finalTitle=document.createElement("strong");finalTitle.textContent="Final assembled movie (MP4)";finalCard.append(finalTitle);
+      const finalVideo=document.createElement("video");finalVideo.src=finalMovieUrl;finalVideo.controls=true;finalVideo.playsInline=true;finalVideo.preload="metadata";finalVideo.style.cssText="display:block;width:100%;aspect-ratio:16/9;background:#000;border-radius:7px;margin-top:7px";
+      const finalDownload=document.createElement("button");finalDownload.type="button";finalDownload.className="dm-clip-download";finalDownload.textContent="Download complete movie (MP4)";
+      finalDownload.addEventListener("click",async()=>{
+        finalDownload.disabled=true;finalDownload.textContent="Preparing download...";
+        try{
+          const {data:{session}}=await supabaseClient.auth.getSession();
+          if(!session?.access_token)throw new Error("Please log in again to download this movie.");
+          const response=await fetch(API+"/movie/file?movie_id="+encodeURIComponent(currentMovieId),{headers:{"Authorization":"Bearer "+session.access_token},cache:"no-store"});
+          if(!response.ok){const data=await response.json().catch(()=>({}));throw new Error(data.error||("Download failed ("+response.status+")."));}
+          const blob=await response.blob();if(!blob.size)throw new Error("The MP4 file is empty.");
+          download(safeName(latestTitle)+".mp4",blob);setStatus("Complete movie downloaded. The server keeps only temporary render files.");
+        }catch(error){setStatus("Movie download failed: "+error.message)}
+        finally{finalDownload.disabled=false;finalDownload.textContent="Download complete movie (MP4)"}
+      });
+      finalCard.append(finalVideo,finalDownload);box.append(finalCard);
+    }
     frames.forEach((f,i)=>{
       const card=document.createElement("div");card.className="dm-scene";
       const title=document.createElement("strong");title.textContent=(i+1)+". "+(f.title||"Scene");card.append(title);
@@ -327,15 +346,29 @@ Do not claim video has been rendered. Give a complete ending, no placeholders.`;
     busy=true;$("dmVideo").disabled=true;$("dmFrames").disabled=true;
     let movieId=null;
     try{
-      setStatus("Sending scene prompts to the public Hugging Face LTX Video Space. Free GPU queue may take time.");
-      const submitted=await post("/movie",{title:latestTitle,scenes:frames.map(frame=>({prompt:String(frame.prompt||frame.title).slice(0,5000),seconds:3}))});
+      finalMovieUrl=null;currentMovieId=null;
+      setStatus("Submitting movie scenes to the configured DRIPSCALLION movie engine. GPU capacity and scene duration determine render time.");
+      const submitted=await post("/movie",{title:latestTitle,scenes:frames.map(frame=>({prompt:String(frame.prompt||frame.title).slice(0,5000),seconds:6}))});
       movieId=submitted.movieId;
-      if(!movieId)throw new Error("LTX Video Space did not return a job ID.");
-      setStatus("LTX video job queued. Generating short scene clips one by one...");
+      if(!movieId)throw new Error("The movie engine did not return a job ID.");
+      currentMovieId=movieId;
+      setStatus("Movie job queued. Rendering scenes and assembling the final MP4...");
       const result=await waitForMovie(movieId);
-      (result.video_urls||[]).forEach((url,index)=>{if(frames[index])frames[index].videoUrl=url;});
-      renderFrames();
-      setStatus("Video scene clips completed: "+(result.video_urls||[]).length+". Each clip is available on its scene card. This free connection does not assemble them into one MP4 yet.");
+      if(submitted.movieMode==="assembled_mp4"){
+        const {data:{session}}=await supabaseClient.auth.getSession();
+        if(!session?.access_token)throw new Error("Please log in again to retrieve the completed movie.");
+        const fileResponse=await fetch(API+"/movie/file?movie_id="+encodeURIComponent(movieId),{headers:{"Authorization":"Bearer "+session.access_token},cache:"no-store"});
+        if(!fileResponse.ok){const data=await fileResponse.json().catch(()=>({}));throw new Error(data.error||("Final MP4 retrieval failed ("+fileResponse.status+")."));}
+        const movieBlob=await fileResponse.blob();
+        if(!movieBlob.size)throw new Error("The assembled movie file is empty.");
+        finalMovieUrl=URL.createObjectURL(movieBlob);
+        renderFrames();
+        setStatus("Final MP4 is ready. Play it or download the complete movie. Temporary render files expire automatically.");
+      }else{
+        (result.video_urls||[]).forEach((url,index)=>{if(frames[index])frames[index].videoUrl=url;});
+        renderFrames();
+        setStatus("Video scene clips completed: "+(result.video_urls||[]).length+". The free preview returns separate clips, not one assembled MP4.");
+      }
     }catch(e){setStatus("Movie render stopped: "+e.message)}
     finally{busy=false;$("dmVideo").disabled=!frames.length;$("dmFrames").disabled=!latest}
   });
