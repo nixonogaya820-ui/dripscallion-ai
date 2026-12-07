@@ -20,6 +20,9 @@ jobs:
           node --check movie-studio.js
           node --check photo-command-library.js
           node --check 3d-cartoon-studio.js
+      - name: Check Python movie services syntax
+        run: |
+          python -m py_compile video-engine/orchestrator/movie_orchestrator.py video-engine/runner/app.py
       - name: Check inline JavaScript in index.html
         run: |
           node <<'NODE'
