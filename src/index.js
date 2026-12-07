@@ -493,7 +493,8 @@ export default {
           speechToText: true,
           textToSpeech: true,
           videoGeneration: true,
-          videoProvider: env.VIDEO_ENGINE_URL ? "DRIPSCALLION self-hosted engine" : "Hugging Face WAN 2.2 ZeroGPU (photo-to-video)",
+          movieAssembly: Boolean(env.MOVIE_ORCHESTRATOR_URL && env.MOVIE_ORCHESTRATOR_TOKEN),
+          videoProvider: env.MOVIE_ORCHESTRATOR_URL ? "DRIPSCALLION Movie Orchestrator (requires configured GPU runners)" : env.VIDEO_ENGINE_URL ? "DRIPSCALLION self-hosted engine" : "Hugging Face WAN 2.2 ZeroGPU (photo-to-video)",
           webSearch: false
         }
       }, 200, cors);
@@ -501,6 +502,19 @@ export default {
 
     // Owner-controlled runner readiness check (no generation request).
     if (url.pathname === "/api/video/engine-health" && request.method === "GET") {
+      if (env.MOVIE_ORCHESTRATOR_URL) {
+        if (!env.MOVIE_ORCHESTRATOR_TOKEN) return jsonResponse({ ready: false, provider: "DRIPSCALLION Movie Orchestrator", error: "MOVIE_ORCHESTRATOR_TOKEN is not configured." }, 503, cors);
+        try {
+          const base = new URL(env.MOVIE_ORCHESTRATOR_URL);
+          if (base.protocol !== "https:") throw new Error("The Movie Orchestrator URL must use HTTPS.");
+          const upstream = await fetch(new URL("/health", base), { headers: { "Cache-Control": "no-store" }, signal: AbortSignal.timeout(15000) });
+          const result = await upstream.json().catch(() => ({}));
+          if (!upstream.ok) return jsonResponse({ ready: false, provider: "DRIPSCALLION Movie Orchestrator", error: result.detail || result.error || "Movie Orchestrator health check failed." }, upstream.status, cors);
+          return jsonResponse({ ...result, provider: "DRIPSCALLION Movie Orchestrator" }, 200, cors);
+        } catch (error) {
+          return jsonResponse({ ready: false, provider: "DRIPSCALLION Movie Orchestrator", error: error.message || "Could not reach the Movie Orchestrator." }, 502, cors);
+        }
+      }
       if (!env.VIDEO_ENGINE_URL) {
         try {
           const check=await fetch(WAN_SPACE_BASE,{headers:{"Cache-Control":"no-store"},redirect:"follow",signal:AbortSignal.timeout(15000)});
@@ -594,6 +608,38 @@ export default {
       if (!movieUserId) return jsonResponse({ error: "Please log in before generating movie clips." }, 401, cors);
       let payload; try { payload = await request.json(); } catch { return jsonResponse({ error: "Invalid movie request." }, 400, cors); }
       const title = typeof payload?.title === "string" ? payload.title.trim().slice(0, 160) : "DRIPSCALLION Movie";
+      // Prefer the owner's private movie orchestrator when it is configured.
+      if (env.MOVIE_ORCHESTRATOR_URL) {
+        if (!env.MOVIE_ORCHESTRATOR_TOKEN) return jsonResponse({ error: "Movie Orchestrator URL is set, but MOVIE_ORCHESTRATOR_TOKEN is missing." }, 503, cors);
+        if (!Array.isArray(payload?.scenes) || payload.scenes.length < 1 || payload.scenes.length > 120) return jsonResponse({ error: "Send between 1 and 120 scenes to the movie orchestrator." }, 400, cors);
+        const scenes = [];
+        for (const scene of payload.scenes) {
+          const prompt = typeof scene?.prompt === "string" ? scene.prompt.trim() : "";
+          const seconds = Number(scene?.seconds || 6);
+          if (!prompt || prompt.length > 5000) return jsonResponse({ error: "Each scene needs a prompt (max 5000 characters)." }, 400, cors);
+          if (!Number.isInteger(seconds) || seconds < 4 || seconds > 12) return jsonResponse({ error: "Each orchestrated scene must be between 4 and 12 seconds." }, 400, cors);
+          scenes.push({ prompt, seconds });
+        }
+        try {
+          const base = new URL(env.MOVIE_ORCHESTRATOR_URL);
+          if (base.protocol !== "https:") throw new Error("The Movie Orchestrator URL must use HTTPS.");
+          const upstream = await fetch(new URL("/v1/movies", base), {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "Authorization": "Bearer " + env.MOVIE_ORCHESTRATOR_TOKEN },
+            body: JSON.stringify({ title, scenes }),
+            signal: AbortSignal.timeout(30000)
+          });
+          const result = await upstream.json().catch(() => ({}));
+          if (!upstream.ok) return jsonResponse({ error: result.detail || result.error || "The Movie Orchestrator rejected this job." }, upstream.status, cors);
+          const movieId = String(result.movie_id || "");
+          if (!/^[a-f0-9]{32}$/i.test(movieId)) return jsonResponse({ error: "The Movie Orchestrator returned an invalid movie ID." }, 502, cors);
+          await env.MOVIE_DB.prepare("CREATE TABLE IF NOT EXISTS orchestrated_movie_jobs (movie_id TEXT PRIMARY KEY, user_id TEXT NOT NULL, title TEXT NOT NULL, created_at TEXT NOT NULL)").run();
+          await env.MOVIE_DB.prepare("INSERT INTO orchestrated_movie_jobs (movie_id,user_id,title,created_at) VALUES (?,?,?,?)").bind(movieId,movieUserId,title,new Date().toISOString()).run();
+          return jsonResponse({ movieId, status: result.status || "queued", scenes: scenes.length, provider: "DRIPSCALLION Movie Orchestrator", movieMode: "assembled_mp4" }, 202, cors);
+        } catch (error) {
+          return jsonResponse({ error: error.message || "Could not queue the movie with the private orchestrator." }, 503, cors);
+        }
+      }
       if (!Array.isArray(payload?.scenes) || payload.scenes.length < 1 || payload.scenes.length > 6) return jsonResponse({ error: "Send between 1 and 6 scenes for this free GPU preview." }, 400, cors);
       const scenes = [];
       for (const scene of payload.scenes) {
@@ -615,8 +661,29 @@ export default {
       const movieUserId = await getMovieUserId(request);
       if (!movieUserId) return jsonResponse({ error: "Please log in to check this movie job." }, 401, cors);
       const movieId = url.searchParams.get("movie_id") || "";
-      if (!/^[a-f0-9-]{36}$/i.test(movieId)) return jsonResponse({ error: "A valid movie ID is required." }, 400, cors);
+      if (!/^(?:[a-f0-9]{32}|[a-f0-9-]{36})$/i.test(movieId)) return jsonResponse({ error: "A valid movie ID is required." }, 400, cors);
       try {
+        if (env.MOVIE_ORCHESTRATOR_URL && /^[a-f0-9]{32}$/i.test(movieId)) {
+          const owned = await env.MOVIE_DB.prepare("SELECT movie_id,title FROM orchestrated_movie_jobs WHERE movie_id = ? AND user_id = ?").bind(movieId,movieUserId).first();
+          if (!owned) return jsonResponse({ error: "Movie job not found or expired." }, 404, cors);
+          if (!env.MOVIE_ORCHESTRATOR_TOKEN) return jsonResponse({ error: "MOVIE_ORCHESTRATOR_TOKEN is not configured." }, 503, cors);
+          const base = new URL(env.MOVIE_ORCHESTRATOR_URL);
+          if (base.protocol !== "https:") throw new Error("The Movie Orchestrator URL must use HTTPS.");
+          const upstream = await fetch(new URL("/v1/movies/" + encodeURIComponent(movieId), base), {
+            headers: { "Authorization": "Bearer " + env.MOVIE_ORCHESTRATOR_TOKEN, "Cache-Control": "no-store" },
+            signal: AbortSignal.timeout(25000)
+          });
+          const result = await upstream.json().catch(() => ({}));
+          if (!upstream.ok) return jsonResponse({ error: result.detail || result.error || "Could not read the movie job." }, upstream.status, cors);
+          return jsonResponse({
+            status: result.status || "processing",
+            error: result.error || null,
+            completed_scenes: Number(result.completed_scenes || 0),
+            total_scenes: Number(result.total_scenes || 0),
+            title: owned.title,
+            movieMode: "assembled_mp4"
+          }, 200, cors);
+        }
         await env.MOVIE_DB.prepare("CREATE TABLE IF NOT EXISTS ltx_movie_jobs_v2 (movie_id TEXT PRIMARY KEY, user_id TEXT NOT NULL, title TEXT NOT NULL, scenes_json TEXT NOT NULL, scene_index INTEGER NOT NULL, event_id TEXT NOT NULL, video_urls_json TEXT NOT NULL, status TEXT NOT NULL, error TEXT, created_at TEXT NOT NULL)").run();
         const row = await env.MOVIE_DB.prepare("SELECT * FROM ltx_movie_jobs_v2 WHERE movie_id = ? AND user_id = ?").bind(movieId,movieUserId).first();
         if (!row) return jsonResponse({ error: "Movie job not found or expired." }, 404, cors);
@@ -645,6 +712,39 @@ export default {
     }
 
     if (url.pathname === "/api/movie/file" && request.method === "GET") {
+      if (env.MOVIE_ORCHESTRATOR_URL) {
+        if (!env.MOVIE_DB) return jsonResponse({ error: "Movie database is not configured." }, 503, cors);
+        const movieUserId = await getMovieUserId(request);
+        if (!movieUserId) return jsonResponse({ error: "Please log in to download this movie." }, 401, cors);
+        const movieId = url.searchParams.get("movie_id") || "";
+        if (!/^[a-f0-9]{32}$/i.test(movieId)) return jsonResponse({ error: "A valid movie ID is required." }, 400, cors);
+        try {
+          const owned = await env.MOVIE_DB.prepare("SELECT movie_id FROM orchestrated_movie_jobs WHERE movie_id = ? AND user_id = ?").bind(movieId,movieUserId).first();
+          if (!owned) return jsonResponse({ error: "Movie job not found or expired." }, 404, cors);
+          if (!env.MOVIE_ORCHESTRATOR_TOKEN) return jsonResponse({ error: "MOVIE_ORCHESTRATOR_TOKEN is not configured." }, 503, cors);
+          const base = new URL(env.MOVIE_ORCHESTRATOR_URL);
+          if (base.protocol !== "https:") throw new Error("The Movie Orchestrator URL must use HTTPS.");
+          const upstream = await fetch(new URL("/v1/movies/" + encodeURIComponent(movieId) + "/file", base), {
+            headers: { "Authorization": "Bearer " + env.MOVIE_ORCHESTRATOR_TOKEN, "Cache-Control": "no-store" },
+            signal: AbortSignal.timeout(120000)
+          });
+          if (!upstream.ok) {
+            const result = await upstream.json().catch(() => ({}));
+            return jsonResponse({ error: result.detail || result.error || "The final MP4 is not ready yet." }, upstream.status, cors);
+          }
+          return new Response(upstream.body, {
+            status: 200,
+            headers: {
+              ...cors,
+              "Content-Type": "video/mp4",
+              "Content-Disposition": "attachment; filename=\"" + String(movieId) + ".mp4\"",
+              "Cache-Control": "private, no-store"
+            }
+          });
+        } catch (error) {
+          return jsonResponse({ error: error.message || "Could not download the assembled movie." }, 502, cors);
+        }
+      }
       return jsonResponse({ error: "This free GPU preview returns separate scene clips, not one assembled MP4. Download the generated clips from the scene cards." }, 409, cors);
     }
 
@@ -653,8 +753,27 @@ export default {
       const movieUserId = await getMovieUserId(request);
       if (!movieUserId) return jsonResponse({ error: "Please log in to delete this movie job." }, 401, cors);
       const movieId = url.searchParams.get("movie_id") || "";
-      if (!/^[a-f0-9-]{36}$/i.test(movieId)) return jsonResponse({ error: "A valid movie ID is required." }, 400, cors);
-      try { await env.MOVIE_DB.prepare("DELETE FROM ltx_movie_jobs_v2 WHERE movie_id = ? AND user_id = ?").bind(movieId,movieUserId).run(); return jsonResponse({ deleted: true }, 200, cors); }
+      if (!/^(?:[a-f0-9]{32}|[a-f0-9-]{36})$/i.test(movieId)) return jsonResponse({ error: "A valid movie ID is required." }, 400, cors);
+      try {
+        if (env.MOVIE_ORCHESTRATOR_URL && /^[a-f0-9]{32}$/i.test(movieId)) {
+          const owned = await env.MOVIE_DB.prepare("SELECT movie_id FROM orchestrated_movie_jobs WHERE movie_id = ? AND user_id = ?").bind(movieId,movieUserId).first();
+          if (!owned) return jsonResponse({ error: "Movie job not found or expired." }, 404, cors);
+          if (!env.MOVIE_ORCHESTRATOR_TOKEN) return jsonResponse({ error: "MOVIE_ORCHESTRATOR_TOKEN is not configured." }, 503, cors);
+          const base = new URL(env.MOVIE_ORCHESTRATOR_URL);
+          if (base.protocol !== "https:") throw new Error("The Movie Orchestrator URL must use HTTPS.");
+          const upstream = await fetch(new URL("/v1/movies/" + encodeURIComponent(movieId), base), {
+            method: "DELETE",
+            headers: { "Authorization": "Bearer " + env.MOVIE_ORCHESTRATOR_TOKEN },
+            signal: AbortSignal.timeout(20000)
+          });
+          const result = await upstream.json().catch(() => ({}));
+          if (!upstream.ok) return jsonResponse({ error: result.detail || result.error || "Could not remove the movie job." }, upstream.status, cors);
+          await env.MOVIE_DB.prepare("DELETE FROM orchestrated_movie_jobs WHERE movie_id = ? AND user_id = ?").bind(movieId,movieUserId).run();
+          return jsonResponse({ deleted: true }, 200, cors);
+        }
+        await env.MOVIE_DB.prepare("DELETE FROM ltx_movie_jobs_v2 WHERE movie_id = ? AND user_id = ?").bind(movieId,movieUserId).run();
+        return jsonResponse({ deleted: true }, 200, cors);
+      }
       catch (error) { return jsonResponse({ error: error.message || "Movie cleanup failed." }, 503, cors); }
     }
 

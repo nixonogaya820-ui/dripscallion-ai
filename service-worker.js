@@ -1,5 +1,5 @@
 
-const CACHE_NAME = "dripscallion-ai-v2";
+const CACHE_NAME = "dripscallion-ai-v3";
 
 const APP_FILES = [
   "/",
@@ -11,7 +11,9 @@ const APP_FILES = [
 self.addEventListener("install", event => {
   event.waitUntil(
     caches.open(CACHE_NAME)
-      .then(cache => cache.addAll(APP_FILES))
+      .then(async cache => {
+        await Promise.allSettled(APP_FILES.map(path => cache.add(path)));
+      })
       .then(() => self.skipWaiting())
   );
 });

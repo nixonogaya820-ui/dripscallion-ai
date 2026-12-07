@@ -82,7 +82,7 @@
     </section>`;
   document.body.appendChild(overlay);
   const $ = id => document.getElementById(id);
-  let latest = "", latestTitle = "DRIPSCALLION Movie", frames = [], busy = false, animationPhoto = null, animationPhotoName = "", photoAnimationBlobUrl = null;
+  let latest = "", latestTitle = "DRIPSCALLION Movie", frames = [], busy = false, animationPhoto = null, animationPhotoName = "", photoAnimationBlobUrl = null, finalMovieUrl = null, currentMovieId = null;
   function close(){ if(!busy) overlay.classList.remove("open"); }
   function show(){ overlay.classList.add("open"); renderProjects(); }
   function readProjects(){try{return JSON.parse(localStorage.getItem(STORE_KEY)||"[]")}catch{return []}}
@@ -97,6 +97,25 @@
   }
   function renderFrames(){
     const box=$("dmScenes");box.innerHTML="";
+    if(finalMovieUrl){
+      const finalCard=document.createElement("div");finalCard.className="dm-scene";
+      const finalTitle=document.createElement("strong");finalTitle.textContent="Final assembled movie (MP4)";finalCard.append(finalTitle);
+      const finalVideo=document.createElement("video");finalVideo.src=finalMovieUrl;finalVideo.controls=true;finalVideo.playsInline=true;finalVideo.preload="metadata";finalVideo.style.cssText="display:block;width:100%;aspect-ratio:16/9;background:#000;border-radius:7px;margin-top:7px";
+      const finalDownload=document.createElement("button");finalDownload.type="button";finalDownload.className="dm-clip-download";finalDownload.textContent="Download complete movie (MP4)";
+      finalDownload.addEventListener("click",async()=>{
+        finalDownload.disabled=true;finalDownload.textContent="Preparing download...";
+        try{
+          const {data:{session}}=await supabaseClient.auth.getSession();
+          if(!session?.access_token)throw new Error("Please log in again to download this movie.");
+          const response=await fetch(API+"/movie/file?movie_id="+encodeURIComponent(currentMovieId),{headers:{"Authorization":"Bearer "+session.access_token},cache:"no-store"});
+          if(!response.ok){const data=await response.json().catch(()=>({}));throw new Error(data.error||("Download failed ("+response.status+")."));}
+          const blob=await response.blob();if(!blob.size)throw new Error("The MP4 file is empty.");
+          download(safeName(latestTitle)+".mp4",blob);setStatus("Complete movie downloaded. The server keeps only temporary render files.");
+        }catch(error){setStatus("Movie download failed: "+error.message)}
+        finally{finalDownload.disabled=false;finalDownload.textContent="Download complete movie (MP4)"}
+      });
+      finalCard.append(finalVideo,finalDownload);box.append(finalCard);
+    }
     frames.forEach((f,i)=>{
       const card=document.createElement("div");card.className="dm-scene";
       const title=document.createElement("strong");title.textContent=(i+1)+". "+(f.title||"Scene");card.append(title);
@@ -216,7 +235,7 @@ Do not claim video has been rendered. Give a complete ending, no placeholders.`;
     try{
       setStatus("Inaandaa scenes ndani ya browser yako. Hakuna Cloudflare AI request, hakuna picha...");
       const screenplay=latest.trim();
-      const sceneHeading=/^\\s*(?:SCENE\\s+\\d+|\\d+\\s*[.)-]\\s*(?:INT\\.|EXT\\.|INTERIOR|EXTERIOR)|INT\\.|EXT\\.)[^\\n]*$/gim;
+      const sceneHeading=/^\s*(?:SCENE\s+\d+|\d+\s*[.)-]\s*(?:INT\.|EXT\.|INTERIOR|EXTERIOR)|INT\.|EXT\.)[^\n]*$/gim;
       const headings=[...screenplay.matchAll(sceneHeading)];
       let sections=[];
       if(headings.length>=2){
@@ -227,22 +246,23 @@ Do not claim video has been rendered. Give a complete ending, no placeholders.`;
           if(part)sections.push(part);
         }
       }else{
-        const paragraphs=screenplay.split(/\\n\\s*\\n/).map(x=>x.trim()).filter(x=>x.length>80);
-        const usable=paragraphs.filter(x=>!/^\\s*(?:[1-7][.)]|MOVIE TITLE|LOGLINE|STORY SUMMARY|CHARACTER BIBLE|WORLD AND LOCATION BIBLE|CONTINUITY CHECKLIST)/i.test(x));
-        const source=usable.length?usable:screenplay.split(/(?<=[.!?])\\s+/).filter(x=>x.trim().length>35);
+        const paragraphs=screenplay.split(/\n\s*\n/).map(x=>x.trim()).filter(x=>x.length>80);
+        const usable=paragraphs.filter(x=>!/^\s*(?:[1-7][.)]|MOVIE TITLE|LOGLINE|STORY SUMMARY|CHARACTER BIBLE|WORLD AND LOCATION BIBLE|CONTINUITY CHECKLIST)/i.test(x));
+        const source=usable.length?usable:screenplay.split(/(?<=[.!?])\s+/).filter(x=>x.trim().length>35);
         const chunkSize=Math.ceil(source.length/6);
-        for(let i=0;i<source.length;i+=chunkSize)sections.push(source.slice(i,i+chunkSize).join("\\n"));
+        for(let i=0;i<source.length;i+=chunkSize)sections.push(source.slice(i,i+chunkSize).join("\n"));
       }
       if(!sections.length)throw new Error("Screenplay haina scene/action text ya kutosha. Tengeneza screenplay kwanza.");
-      const selected=sections.slice(0,6);
-      while(selected.length<6)selected.push(selected[selected.length-1]);
+      if(sections.length>120)throw new Error("Screenplay ina scenes zaidi ya 120. Gawa screenplay katika sehemu zisizozidi 120 kwa render moja.");
+      // Render only real screenplay scenes. Never duplicate the last scene to pad a fixed count.
+      const selected=sections;
       const look=$("dmLook")?.value||"Cinematic 3D animation (original characters)";
       const style=look.toLowerCase().includes("2d")
         ?"Polished 2D animated video, consistent character designs, clean linework, expressive acting, layered moving backgrounds, smooth frame-to-frame motion."
         :"Cinematic 3D animated video, original consistent 3D characters, detailed modeled environment, expressive natural acting, coherent body mechanics, cloth and hair motion, cinematic lighting.";
       frames=selected.map((part,i)=>{
-        const clean=part.replace(/\\s+/g," ").trim().slice(0,3900);
-        const prompt="Generate a continuous 6-second TEXT-TO-VIDEO scene directly from this screenplay excerpt. "+style+" Show visible movement throughout the clip, not a still image, slideshow or montage. Preserve character identity, wardrobe, props, location and story continuity. Use natural human movement and believable camera motion. No captions or written text. Do not invent dialogue; use only dialogue present in the excerpt.\\nSCREENPLAY EXCERPT: "+clean;
+        const clean=part.replace(/\s+/g," ").trim().slice(0,3900);
+        const prompt="Generate a continuous 6-second TEXT-TO-VIDEO scene directly from this screenplay excerpt. "+style+" Show visible movement throughout the clip, not a still image, slideshow or montage. Preserve character identity, wardrobe, props, location and story continuity. Use natural human movement and believable camera motion. No captions or written text. Do not invent dialogue; use only dialogue present in the excerpt.\nSCREENPLAY EXCERPT: "+clean;
         return {sceneId:"scene_"+String(i+1).padStart(3,"0"),title:"Scene "+(i+1),prompt,sourceExcerpt:clean,characterIds:[],audioCues:{}};
       });
       renderFrames();
@@ -327,15 +347,29 @@ Do not claim video has been rendered. Give a complete ending, no placeholders.`;
     busy=true;$("dmVideo").disabled=true;$("dmFrames").disabled=true;
     let movieId=null;
     try{
-      setStatus("Sending scene prompts to the public Hugging Face LTX Video Space. Free GPU queue may take time.");
-      const submitted=await post("/movie",{title:latestTitle,scenes:frames.map(frame=>({prompt:String(frame.prompt||frame.title).slice(0,5000),seconds:3}))});
+      finalMovieUrl=null;currentMovieId=null;
+      setStatus("Submitting movie scenes to the configured DRIPSCALLION movie engine. GPU capacity and scene duration determine render time.");
+      const submitted=await post("/movie",{title:latestTitle,scenes:frames.map(frame=>({prompt:String(frame.prompt||frame.title).slice(0,5000),seconds:6}))});
       movieId=submitted.movieId;
-      if(!movieId)throw new Error("LTX Video Space did not return a job ID.");
-      setStatus("LTX video job queued. Generating short scene clips one by one...");
+      if(!movieId)throw new Error("The movie engine did not return a job ID.");
+      currentMovieId=movieId;
+      setStatus("Movie job queued. Rendering scenes and assembling the final MP4...");
       const result=await waitForMovie(movieId);
-      (result.video_urls||[]).forEach((url,index)=>{if(frames[index])frames[index].videoUrl=url;});
-      renderFrames();
-      setStatus("Video scene clips completed: "+(result.video_urls||[]).length+". Each clip is available on its scene card. This free connection does not assemble them into one MP4 yet.");
+      if(submitted.movieMode==="assembled_mp4"){
+        const {data:{session}}=await supabaseClient.auth.getSession();
+        if(!session?.access_token)throw new Error("Please log in again to retrieve the completed movie.");
+        const fileResponse=await fetch(API+"/movie/file?movie_id="+encodeURIComponent(movieId),{headers:{"Authorization":"Bearer "+session.access_token},cache:"no-store"});
+        if(!fileResponse.ok){const data=await fileResponse.json().catch(()=>({}));throw new Error(data.error||("Final MP4 retrieval failed ("+fileResponse.status+")."));}
+        const movieBlob=await fileResponse.blob();
+        if(!movieBlob.size)throw new Error("The assembled movie file is empty.");
+        finalMovieUrl=URL.createObjectURL(movieBlob);
+        renderFrames();
+        setStatus("Final MP4 is ready. Play it or download the complete movie. Temporary render files expire automatically.");
+      }else{
+        (result.video_urls||[]).forEach((url,index)=>{if(frames[index])frames[index].videoUrl=url;});
+        renderFrames();
+        setStatus("Video scene clips completed: "+(result.video_urls||[]).length+". The free preview returns separate clips, not one assembled MP4.");
+      }
     }catch(e){setStatus("Movie render stopped: "+e.message)}
     finally{busy=false;$("dmVideo").disabled=!frames.length;$("dmFrames").disabled=!latest}
   });

@@ -1,0 +1,38 @@
+name: Validate JavaScript
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main, "fix/**"]
+
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check standalone JavaScript
+        run: |
+          node --check src/index.js
+          node --check movie-studio.js
+          node --check photo-command-library.js
+          node --check 3d-cartoon-studio.js
+      - name: Check Python movie services syntax
+        run: |
+          python -m py_compile video-engine/orchestrator/movie_orchestrator.py video-engine/runner/app.py
+      - name: Check inline JavaScript in index.html
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const html = fs.readFileSync('index.html', 'utf8');
+          const scripts = [...html.matchAll(/<script\b(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi)];
+          if (!scripts.length) throw new Error('No inline scripts found in index.html');
+          scripts.forEach((match, index) => {
+            const source = match[1].trim();
+            if (source) new Function(source);
+            console.log('Inline script', index + 1, 'syntax OK');
+          });
+          NODE
