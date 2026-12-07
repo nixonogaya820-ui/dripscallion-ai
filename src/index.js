@@ -492,8 +492,9 @@ export default {
           paidImageEditing: false,
           speechToText: true,
           textToSpeech: true,
-          videoGeneration: true,
-          videoProvider: env.VIDEO_ENGINE_URL ? "DRIPSCALLION self-hosted engine" : "Hugging Face WAN 2.2 ZeroGPU (photo-to-video)",
+          videoGeneration: Boolean(env.VIDEO_ENGINE_URL) || true,
+          movieAssembly: Boolean(env.MOVIE_ORCHESTRATOR_URL && env.MOVIE_ORCHESTRATOR_TOKEN),
+          videoProvider: env.MOVIE_ORCHESTRATOR_URL ? "DRIPSCALLION Movie Orchestrator (requires configured GPU runners)" : env.VIDEO_ENGINE_URL ? "DRIPSCALLION self-hosted engine" : "Hugging Face WAN 2.2 ZeroGPU (photo-to-video)",
           webSearch: false
         }
       }, 200, cors);
@@ -501,6 +502,19 @@ export default {
 
     // Owner-controlled runner readiness check (no generation request).
     if (url.pathname === "/api/video/engine-health" && request.method === "GET") {
+      if (env.MOVIE_ORCHESTRATOR_URL) {
+        if (!env.MOVIE_ORCHESTRATOR_TOKEN) return jsonResponse({ ready: false, provider: "DRIPSCALLION Movie Orchestrator", error: "MOVIE_ORCHESTRATOR_TOKEN is not configured." }, 503, cors);
+        try {
+          const base = new URL(env.MOVIE_ORCHESTRATOR_URL);
+          if (base.protocol !== "https:") throw new Error("The Movie Orchestrator URL must use HTTPS.");
+          const upstream = await fetch(new URL("/health", base), { headers: { "Cache-Control": "no-store" }, signal: AbortSignal.timeout(15000) });
+          const result = await upstream.json().catch(() => ({}));
+          if (!upstream.ok) return jsonResponse({ ready: false, provider: "DRIPSCALLION Movie Orchestrator", error: result.detail || result.error || "Movie Orchestrator health check failed." }, upstream.status, cors);
+          return jsonResponse({ ...result, provider: "DRIPSCALLION Movie Orchestrator" }, 200, cors);
+        } catch (error) {
+          return jsonResponse({ ready: false, provider: "DRIPSCALLION Movie Orchestrator", error: error.message || "Could not reach the Movie Orchestrator." }, 502, cors);
+        }
+      }
       if (!env.VIDEO_ENGINE_URL) {
         try {
           const check=await fetch(WAN_SPACE_BASE,{headers:{"Cache-Control":"no-store"},redirect:"follow",signal:AbortSignal.timeout(15000)});
