@@ -492,7 +492,7 @@ export default {
           paidImageEditing: false,
           speechToText: true,
           textToSpeech: true,
-          videoGeneration: Boolean(env.VIDEO_ENGINE_URL) || true,
+          videoGeneration: true,
           movieAssembly: Boolean(env.MOVIE_ORCHESTRATOR_URL && env.MOVIE_ORCHESTRATOR_TOKEN),
           videoProvider: env.MOVIE_ORCHESTRATOR_URL ? "DRIPSCALLION Movie Orchestrator (requires configured GPU runners)" : env.VIDEO_ENGINE_URL ? "DRIPSCALLION self-hosted engine" : "Hugging Face WAN 2.2 ZeroGPU (photo-to-video)",
           webSearch: false
