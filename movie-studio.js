@@ -235,7 +235,7 @@ Do not claim video has been rendered. Give a complete ending, no placeholders.`;
     try{
       setStatus("Inaandaa scenes ndani ya browser yako. Hakuna Cloudflare AI request, hakuna picha...");
       const screenplay=latest.trim();
-      const sceneHeading=/^\\s*(?:SCENE\\s+\\d+|\\d+\\s*[.)-]\\s*(?:INT\\.|EXT\\.|INTERIOR|EXTERIOR)|INT\\.|EXT\\.)[^\\n]*$/gim;
+      const sceneHeading=/^\s*(?:SCENE\s+\d+|\d+\s*[.)-]\s*(?:INT\.|EXT\.|INTERIOR|EXTERIOR)|INT\.|EXT\.)[^\n]*$/gim;
       const headings=[...screenplay.matchAll(sceneHeading)];
       let sections=[];
       if(headings.length>=2){
@@ -246,11 +246,11 @@ Do not claim video has been rendered. Give a complete ending, no placeholders.`;
           if(part)sections.push(part);
         }
       }else{
-        const paragraphs=screenplay.split(/\\n\\s*\\n/).map(x=>x.trim()).filter(x=>x.length>80);
-        const usable=paragraphs.filter(x=>!/^\\s*(?:[1-7][.)]|MOVIE TITLE|LOGLINE|STORY SUMMARY|CHARACTER BIBLE|WORLD AND LOCATION BIBLE|CONTINUITY CHECKLIST)/i.test(x));
-        const source=usable.length?usable:screenplay.split(/(?<=[.!?])\\s+/).filter(x=>x.trim().length>35);
+        const paragraphs=screenplay.split(/\n\s*\n/).map(x=>x.trim()).filter(x=>x.length>80);
+        const usable=paragraphs.filter(x=>!/^\s*(?:[1-7][.)]|MOVIE TITLE|LOGLINE|STORY SUMMARY|CHARACTER BIBLE|WORLD AND LOCATION BIBLE|CONTINUITY CHECKLIST)/i.test(x));
+        const source=usable.length?usable:screenplay.split(/(?<=[.!?])\s+/).filter(x=>x.trim().length>35);
         const chunkSize=Math.ceil(source.length/6);
-        for(let i=0;i<source.length;i+=chunkSize)sections.push(source.slice(i,i+chunkSize).join("\\n"));
+        for(let i=0;i<source.length;i+=chunkSize)sections.push(source.slice(i,i+chunkSize).join("\n"));
       }
       if(!sections.length)throw new Error("Screenplay haina scene/action text ya kutosha. Tengeneza screenplay kwanza.");
       const selected=sections.slice(0,6);
