@@ -253,8 +253,9 @@ Do not claim video has been rendered. Give a complete ending, no placeholders.`;
         for(let i=0;i<source.length;i+=chunkSize)sections.push(source.slice(i,i+chunkSize).join("\n"));
       }
       if(!sections.length)throw new Error("Screenplay haina scene/action text ya kutosha. Tengeneza screenplay kwanza.");
-      const selected=sections.slice(0,6);
-      while(selected.length<6)selected.push(selected[selected.length-1]);
+      if(sections.length>120)throw new Error("Screenplay ina scenes zaidi ya 120. Gawa screenplay katika sehemu zisizozidi 120 kwa render moja.");
+      // Render only real screenplay scenes. Never duplicate the last scene to pad a fixed count.
+      const selected=sections;
       const look=$("dmLook")?.value||"Cinematic 3D animation (original characters)";
       const style=look.toLowerCase().includes("2d")
         ?"Polished 2D animated video, consistent character designs, clean linework, expressive acting, layered moving backgrounds, smooth frame-to-frame motion."
