@@ -31,7 +31,7 @@
     <section class="dm-panel" role="dialog" aria-modal="true" aria-label="2D Animation Studio">
       <div class="dm-head"><div><h2>🎞️ DRIPSCALLION — 2D ANIMATION STUDIO</h2><p>Cinematic 2D scenes · detailed characters and animals · continuous movement</p></div><button class="dm-close" id="dmClose" type="button">✕</button></div>
       <div class="dm-grid">
-        <div class="dm-field full"><label for="dmIdea">STORY / WHAT SHOULD HAPPEN?</label><textarea id="dmIdea" placeholder="Example: Two friends travel from Machakos to a waterfall, cross a forest, help a lost animal and reach home at sunset. Describe the actions and ending."></textarea></div>
+        <div class="dm-field full"><label for="dmIdea">STORY / WHAT SHOULD HAPPEN?</label><textarea id="dmIdea" placeholder="Kito meets a young lion in the forest, earns its trust, takes it to a river, survives a storm, gets lost, and is guided home by the lion."></textarea></div>
         <div class="dm-field"><label for="dmGenre">STORY MOOD</label><select id="dmGenre"><option>Adventure</option><option>Comedy</option><option>Fantasy</option><option>Everyday life</option><option>Nature journey</option><option>Mystery</option><option>Music and dance</option></select></div>
         <div class="dm-field"><label for="dmDuration">VIDEO LENGTH</label><select id="dmDuration"><option value="60">1 minute</option><option value="180">3 minutes</option><option value="300" selected>5 minutes</option><option value="600">10 minutes</option><option value="900">15 minutes</option><option value="1800">30 minutes</option><option value="3600">60 minutes</option></select></div>
         <div class="dm-field"><label for="dmLanguage">STORY LANGUAGE</label><select id="dmLanguage"><option>Multilingual</option><option>English</option><option>Kiswahili</option><option>Kenyan Sheng</option><option>English and Kiswahili</option></select></div>
@@ -61,11 +61,20 @@
   const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
   const hash=s=>{let h=2166136261;for(let i=0;i<s.length;i++)h=Math.imul(h^s.charCodeAt(i),16777619);return h>>>0};
   function makeScenes(idea,setting,genre){
-    const words=(idea||"").trim().split(/(?<=[.!?])\\s+/).filter(Boolean);
-    const places=["The journey begins","Across the open land","Into the green forest","Beside the flowing river","A new challenge appears","The journey reaches its ending"];
-    const actions=["walk","run","look","cross","help","celebrate"];
-    const seed=hash(idea+"|"+setting+"|"+genre);
-    return places.map((name,i)=>({title:words[i]||name,action:actions[i],place:i,seed:(seed+i*7919)>>>0}));
+    const text=(idea+" "+$("dmCharacters").value+" "+setting).toLowerCase(),seed=hash(idea+"|"+setting+"|"+genre);
+    if(/\\b(lion|simba)\\b/.test(text)){
+      const beats=[
+        ["The Encounter","meet",0,"Kito walks through the forest and discovers a young lion."],
+        ["The First Trust","approach",2,"The frightened lion steps back as Kito kneels calmly."],
+        ["The River","drink",3,"Kito leads the lion to the river and the lion drinks."],
+        ["The Storm","storm",2,"Rain begins and they hurry beneath a rocky shelter."],
+        ["The Lost Path","guide",1,"Kito is lost and the lion guides him toward the village."],
+        ["Home Again","farewell",5,"Kito reaches home and the lion returns to the wild."]
+      ];
+      return beats.map((v,i)=>({title:v[0],action:v[1],place:v[2],description:v[3],seed:(seed+i*7919)>>>0,kind:"boy-lion"}));
+    }
+    const sentences=(idea||"").split(/(?<=[.!?])\\s+/).filter(Boolean),labels=["The story begins","A new encounter","The journey","A challenge","The turning point","The ending"];
+    return labels.map((v,i)=>({title:sentences[i]||v,action:"story",place:i,description:sentences[i]||idea,seed:(seed+i*7919)>>>0,kind:"general"}));
   }
   function sky(t,scene){
     const palettes=[["#78b8e8","#f7d7a0"],["#65a9db","#e6d49c"],["#6da9c0","#d6e8b4"],["#66b9d0","#f4d9a0"],["#8aa5d2","#f3c7a1"],["#263a66","#ef9e85"]];
@@ -101,30 +110,39 @@
     ctx.strokeStyle="#392a29";ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(2,-31-lift);ctx.lineTo(10,-32-lift);ctx.stroke();ctx.fillStyle="#fff";ctx.beginPath();ctx.ellipse(8,-25-lift,4,3.2,0,0,Math.PI*2);ctx.fill();ctx.fillStyle="#211d22";ctx.beginPath();ctx.arc(9,-25-lift,1.8,0,Math.PI*2);ctx.fill();
     ctx.strokeStyle="#694034";ctx.lineWidth=1.8;ctx.beginPath();ctx.moveTo(4,-13-lift);ctx.quadraticCurveTo(10,-9-lift,14,-14-lift);ctx.stroke();ctx.restore();
   }
-  function animal(x,y,t){
-    ctx.save();ctx.translate(x,y+Math.sin(t*5)*2);ctx.strokeStyle="#815735";ctx.lineWidth=6;ctx.lineCap="round";
-    ctx.beginPath();ctx.moveTo(-20,8);ctx.lineTo(-24,29);ctx.moveTo(-5,10);ctx.lineTo(-6,30);ctx.moveTo(17,8);ctx.lineTo(20,29);ctx.moveTo(29,5);ctx.lineTo(34,27);ctx.stroke();
-    ctx.fillStyle="#b97c43";ctx.beginPath();ctx.ellipse(0,0,34,18,-.05,0,Math.PI*2);ctx.fill();ctx.beginPath();ctx.arc(27,-13,15,0,Math.PI*2);ctx.fill();
-    ctx.beginPath();ctx.moveTo(18,-23);ctx.quadraticCurveTo(8,-42,24,-34);ctx.lineTo(29,-22);ctx.fill();ctx.beginPath();ctx.moveTo(31,-24);ctx.quadraticCurveTo(42,-42,45,-28);ctx.lineTo(40,-17);ctx.fill();
-    ctx.fillStyle="#e0b17b";ctx.beginPath();ctx.ellipse(39,-8,9,6,.2,0,Math.PI*2);ctx.fill();ctx.fillStyle="#211d22";ctx.beginPath();ctx.arc(32,-16,2.5,0,Math.PI*2);ctx.arc(46,-8,2,0,Math.PI*2);ctx.fill();
-    ctx.strokeStyle="#6b4531";ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(-32,-4);ctx.quadraticCurveTo(-48,-17,-43,-28);ctx.stroke();ctx.restore();
+  function animal(x,y,t,type="lion",action="walk"){
+    ctx.save();ctx.translate(x,y+Math.sin(t*4)*2);const step=Math.sin(t*7);
+    ctx.strokeStyle="#69452f";ctx.lineWidth=9;ctx.lineCap="round";
+    ctx.beginPath();ctx.moveTo(-25,7);ctx.lineTo(-28+step*5,37);ctx.moveTo(-7,9);ctx.lineTo(-8-step*5,37);ctx.moveTo(17,8);ctx.lineTo(19+step*5,37);ctx.moveTo(32,5);ctx.lineTo(34-step*5,37);ctx.stroke();
+    ctx.fillStyle="#b8793f";ctx.beginPath();ctx.ellipse(2,-3,49,25,-.04,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle="#8b552f";ctx.beginPath();ctx.arc(40,-18,28,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle="#d59a54";ctx.beginPath();ctx.arc(43,-19,19,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle="#c58a4b";ctx.beginPath();ctx.ellipse(60,-10,14,11,0,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle="#f0d0a0";ctx.beginPath();ctx.ellipse(62,-6,8,5,0,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle="#211b18";ctx.beginPath();ctx.arc(48,-24,3,0,Math.PI*2);ctx.arc(68,-10,2.5,0,Math.PI*2);ctx.fill();
+    ctx.strokeStyle="#5c3928";ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(-44,-4);ctx.quadraticCurveTo(-65,-13,-62,-34);ctx.stroke();ctx.fillStyle="#69452f";ctx.beginPath();ctx.arc(-62,-35,5,0,Math.PI*2);ctx.fill();
+    ctx.restore();
   }
   function draw(t){
-    const total=state.duration,sceneIndex=Math.min(5,Math.floor((t/total)*6)),scene=state.scenes[sceneIndex]||{place:0,title:"Your story",seed:0};
+    const total=state.duration,sceneIndex=Math.min(5,Math.floor((t/total)*6)),scene=state.scenes[sceneIndex]||{place:0,title:"Your story",kind:"general",action:"story"};
     sky(t,scene);landscape(t,scene);
-    const travel=(t*34)%1160,baseX=120+(travel%680);
-    person(baseX,365,t,"#6f55c8",1.12,0);
-    person(baseX-95,383,t,"#d46c54",.88,2.2);
-    if((scene.seed%3)!==1||$("dmCharacters").value.toLowerCase().includes("dog"))animal(680+Math.sin(t*1.4)*80,420,t);
-    // Action props and motion cues
-    ctx.fillStyle="#f7e3ad";ctx.font="bold 18px Inter,Arial";ctx.fillText(scene.title.slice(0,76),35,42);
-    if(sceneIndex===1){for(let i=0;i<4;i++){const x=(i*210+t*90)%1000;ctx.strokeStyle="#e8e0c5";ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(x,440);ctx.lineTo(x+32,435);ctx.stroke();}}
-    if(sceneIndex===4){ctx.fillStyle="#e5c18c";ctx.beginPath();ctx.arc(520+Math.sin(t*2)*28,355,17,0,Math.PI*2);ctx.fill();ctx.fillStyle="#fff4d8";ctx.fillRect(505+Math.sin(t*2)*28,376,30,5);}
-    ctx.fillStyle="#07101dcc";ctx.fillRect(0,475,W,65);
-    ctx.fillStyle="#fff";ctx.font="600 17px Inter,Arial";ctx.fillText("SCENE "+(sceneIndex+1)+" / 6",28,501);
-    ctx.font="13px Inter,Arial";ctx.fillStyle="#d8def0";ctx.fillText((scene.action.toUpperCase()+" — "+(scene.title||"")).slice(0,100),28,524);
-    $("dmSceneLabel").textContent="Scene "+(sceneIndex+1)+" of 6";
-    $("dmProgress").style.width=(100*t/total)+"%";
+    const progress=(t%(total/6))/(total/6),x=150+progress*400;
+    if(scene.kind==="boy-lion"){
+      person(x,385,t,"#7450a8",1.08,0,scene.action==="storm"?"run":"walk");
+      const lx=scene.action==="meet"?650:scene.action==="approach"?x+135:scene.action==="drink"?560:scene.action==="storm"?x+115:scene.action==="guide"?x+190:700;
+      animal(lx,415,t,"lion",scene.action);
+      if(scene.action==="drink"){ctx.fillStyle="#58b8d2";ctx.beginPath();ctx.ellipse(650,455,95,18,0,0,Math.PI*2);ctx.fill();}
+      if(scene.action==="storm"){ctx.fillStyle="#26364c88";ctx.fillRect(0,0,W,H);for(let i=0;i<55;i++){let rx=(i*83+t*130)%W,ry=(i*47+t*190)%H;ctx.strokeStyle="#d5eaff99";ctx.beginPath();ctx.moveTo(rx,ry);ctx.lineTo(rx-8,ry+18);ctx.stroke();}}
+      if(scene.action==="farewell"){ctx.fillStyle="#d8b47a";ctx.fillRect(760,310,95,110);}
+    }else{
+      person(x,385,t,"#7450a8",1.08,0,"walk");
+      person(x-110,390,t,"#d46c54",.9,2.2,"walk");
+    }
+    ctx.fillStyle="#f7e3ad";ctx.font="bold 22px Inter,Arial";ctx.fillText(scene.title.slice(0,76),35,42);
+    ctx.fillStyle="#fff";ctx.font="15px Inter,Arial";ctx.fillText((scene.description||"").slice(0,105),35,72);
+    ctx.fillStyle="#07101dcc";ctx.fillRect(0,475,W,65);ctx.fillStyle="#fff";ctx.font="600 17px Inter,Arial";ctx.fillText("SCENE "+(sceneIndex+1)+" / 6",28,501);
+    ctx.font="13px Inter,Arial";ctx.fillStyle="#d8def0";ctx.fillText((scene.action.toUpperCase()+" — "+scene.title).slice(0,100),28,524);
+    $("dmSceneLabel").textContent="Scene "+(sceneIndex+1)+" of 6";$("dmProgress").style.width=(100*t/total)+"%";
   }
   function loop(now){if(!state.playing)return;if(!state.start)state.start=now-state.elapsed*1000;state.elapsed=(now-state.start)/1000;draw(state.elapsed);if(state.elapsed>=state.duration){state.playing=false;state.elapsed=state.duration;cancelAnimationFrame(state.raf);$("dmStatus").textContent="Preview imekamilika. Unaweza kuanza tena au ku-export video."; $("dmPlay").disabled=false;$("dmPause").disabled=true;return;}state.raf=requestAnimationFrame(loop);}
   function play(){if(!state.created)return;state.playing=true;state.start=0;$("dmPlay").disabled=true;$("dmPause").disabled=false;state.raf=requestAnimationFrame(loop);}
