@@ -61,20 +61,28 @@
   const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
   const hash=s=>{let h=2166136261;for(let i=0;i<s.length;i++)h=Math.imul(h^s.charCodeAt(i),16777619);return h>>>0};
   function makeScenes(idea,setting,genre){
-    const text=(idea+" "+$("dmCharacters").value+" "+setting).toLowerCase(),seed=hash(idea+"|"+setting+"|"+genre);
-    if(/\\b(lion|simba)\\b/.test(text)){
-      const beats=[
-        ["The Encounter","meet",0,"Kito walks through the forest and discovers a young lion."],
-        ["The First Trust","approach",2,"The frightened lion steps back as Kito kneels calmly."],
-        ["The River","drink",3,"Kito leads the lion to the river and the lion drinks."],
-        ["The Storm","storm",2,"Rain begins and they hurry beneath a rocky shelter."],
-        ["The Lost Path","guide",1,"Kito is lost and the lion guides him toward the village."],
-        ["Home Again","farewell",5,"Kito reaches home and the lion returns to the wild."]
-      ];
-      return beats.map((v,i)=>({title:v[0],action:v[1],place:v[2],description:v[3],seed:(seed+i*7919)>>>0,kind:"boy-lion"}));
-    }
-    const sentences=(idea||"").split(/(?<=[.!?])\\s+/).filter(Boolean),labels=["The story begins","A new encounter","The journey","A challenge","The turning point","The ending"];
-    return labels.map((v,i)=>({title:sentences[i]||v,action:"story",place:i,description:sentences[i]||idea,seed:(seed+i*7919)>>>0,kind:"general"}));
+    const seed=hash(idea+"|"+setting+"|"+genre);
+    const animalWords=["lion","simba","dog","puppy","wolf","fox","cat","kitten","elephant","bird","eagle","chicken","hen","cow","goat","sheep","horse","zebra","giraffe","monkey","snake","crocodile","rabbit","mouse","rat","bear","deer","donkey"];
+    const humanWords=/\b(boy|girl|man|woman|person|people|child|children|king|queen|farmer|hunter|mother|father|son|daughter|friend|friends|teacher|student|warrior|soldier|he|she|they|him|her|kito|character)\b/i;
+    const raw=(idea||"").split(/(?<=[.!?])\s+|\n+/).map(x=>x.trim()).filter(Boolean);
+    const sentences=raw.length?raw:[idea.trim()];
+    return sentences.map((sentence,i)=>{
+      const low=sentence.toLowerCase(), animal=animalWords.find(w=>new RegExp("\\b"+w+"\\b","i").test(low));
+      let action="stand";
+      if(/\b(run|runs|running|chase|chases|chasing|escape|escapes|flee|flees|rush|rushes)\b/i.test(sentence))action="run";
+      else if(/\b(walk|walks|walking|travel|travels|journey|journeys|follow|follows|followed)\b/i.test(sentence))action="walk";
+      else if(/\b(sit|sits|sitting|kneel|kneels|kneeling|rest|rests|sleep|sleeps)\b/i.test(sentence))action="sit";
+      else if(/\b(drink|drinks|drinking|eat|eats|eating|feed|feeds)\b/i.test(sentence))action="eat";
+      else if(/\b(swim|swims|swimming|dive|dives|diving)\b/i.test(sentence))action="swim";
+      else if(/\b(fly|flies|flying|soar|soars)\b/i.test(sentence))action="fly";
+      else if(/\b(dance|dances|dancing|sing|sings|singing)\b/i.test(sentence))action="dance";
+      else if(/\b(fight|fights|fighting|attack|attacks|defend|defends)\b/i.test(sentence))action="fight";
+      else if(/\b(meet|meets|find|finds|discover|discovers|approach|approaches)\b/i.test(sentence))action="meet";
+      else if(/\b(wave|waves|waving|say goodbye|farewell|leave|leaves|return|returns)\b/i.test(sentence))action="farewell";
+      const place=/river|lake|waterfall|stream/i.test(sentence)?3:/storm|rain|thunder/i.test(sentence)?4:/forest|jungle|woods|trees/i.test(sentence)?2:/village|home|house|town/i.test(sentence)?5:/mountain|hill|cliff/i.test(sentence)?1:0;
+      const title=sentence.split(/\s+/).slice(0,6).join(" ").replace(/[,.!?;:]+$/,"");
+      return {title:title||("Scene "+(i+1)),action,place,description:sentence,seed:(seed+i*7919)>>>0,kind:"prompt",hasHuman:humanWords.test(sentence),hasAnimal:!!animal,animal:animal||"",sceneNumber:i+1};
+    });
   }
   function sky(t,scene){
     const palettes=[["#78b8e8","#f7d7a0"],["#65a9db","#e6d49c"],["#6da9c0","#d6e8b4"],["#66b9d0","#f4d9a0"],["#8aa5d2","#f3c7a1"],["#263a66","#ef9e85"]];
@@ -124,7 +132,7 @@
     ctx.restore();
   }
   function draw(t){
-    const total=state.duration,sceneIndex=Math.min(5,Math.floor((t/total)*6)),scene=state.scenes[sceneIndex]||{place:0,title:"Your story",kind:"general",action:"story"};
+    const total=state.duration,sceneCount=Math.max(1,state.scenes.length),sceneIndex=Math.min(sceneCount-1,Math.floor((t/total)*sceneCount)),scene=state.scenes[sceneIndex]||{place:0,title:"Your story",kind:"prompt",action:"stand"};
     sky(t,scene);landscape(t,scene);
     const progress=(t%(total/6))/(total/6),x=150+progress*400;
     if(scene.kind==="boy-lion"){
@@ -135,12 +143,17 @@
       if(scene.action==="storm"){ctx.fillStyle="#26364c88";ctx.fillRect(0,0,W,H);for(let i=0;i<55;i++){let rx=(i*83+t*130)%W,ry=(i*47+t*190)%H;ctx.strokeStyle="#d5eaff99";ctx.beginPath();ctx.moveTo(rx,ry);ctx.lineTo(rx-8,ry+18);ctx.stroke();}}
       if(scene.action==="farewell"){ctx.fillStyle="#d8b47a";ctx.fillRect(760,310,95,110);}
     }else{
-      person(x,385,t,"#7450a8",1.08,0,"walk");
-      person(x-110,390,t,"#d46c54",.9,2.2,"walk");
+      const act=scene.action,move=act==="run"||act==="walk"||act==="meet"||act==="farewell"||act==="dance"?"walk":act;
+      const actorX=act==="meet"?350:act==="farewell"?260:act==="swim"?470:act==="fly"?480:x;
+      if(scene.hasHuman)person(actorX,385,t,"#7450a8",1.08,0,move==="run"?"run":move==="walk"?"walk":"stand");
+      if(scene.hasAnimal)animal(scene.hasHuman?actorX+175:actorX,415,t,scene.animal,act);
+      if(act==="storm"){ctx.fillStyle="#26364c55";ctx.fillRect(0,0,W,H);for(let i=0;i<55;i++){let rx=(i*83+t*130)%W,ry=(i*47+t*190)%H;ctx.strokeStyle="#d5eaff99";ctx.beginPath();ctx.moveTo(rx,ry);ctx.lineTo(rx-8,ry+18);ctx.stroke();}}
+      if(act==="swim"||act==="eat"){ctx.fillStyle="#58b8d288";ctx.beginPath();ctx.ellipse(600,455,120,17,0,0,Math.PI*2);ctx.fill();}
+      if(act==="fly"&&scene.hasAnimal){ctx.fillStyle="#fff";ctx.font="bold 26px Arial";ctx.fillText("↗",actorX+40,280);}
     }
     ctx.fillStyle="#f7e3ad";ctx.font="bold 22px Inter,Arial";ctx.fillText(scene.title.slice(0,76),35,42);
     ctx.fillStyle="#fff";ctx.font="15px Inter,Arial";ctx.fillText((scene.description||"").slice(0,105),35,72);
-    ctx.fillStyle="#07101dcc";ctx.fillRect(0,475,W,65);ctx.fillStyle="#fff";ctx.font="600 17px Inter,Arial";ctx.fillText("SCENE "+(sceneIndex+1)+" / 6",28,501);
+    ctx.fillStyle="#07101dcc";ctx.fillRect(0,475,W,65);ctx.fillStyle="#fff";ctx.font="600 17px Inter,Arial";ctx.fillText("SCENE "+(sceneIndex+1)+" / "+sceneCount,28,501);
     ctx.font="13px Inter,Arial";ctx.fillStyle="#d8def0";ctx.fillText((scene.action.toUpperCase()+" — "+scene.title).slice(0,100),28,524);
     $("dmSceneLabel").textContent="Scene "+(sceneIndex+1)+" of 6";$("dmProgress").style.width=(100*t/total)+"%";
   }
@@ -152,7 +165,7 @@
     pause();state.duration=Number($("dmDuration").value)||300;state.elapsed=0;state.start=0;
     state.scenes=makeScenes(idea,$("dmSetting").value,$("dmGenre").value);state.created=true;
     draw(0);$("dmPlay").disabled=false;$("dmPause").disabled=true;$("dmExport").disabled=false;
-    $("dmStatus").textContent="Story imeundwa kuwa scenes 6 zenye movement. Bonyeza Play preview au Export video.";
+    $("dmStatus").textContent="Scenes zimechukuliwa kutoka kwenye sentensi za prompt yako. Wahusika wasiotajwa hawataongezwa kwa template ya watu wawili. Bonyeza Play preview au Export video.";
   });
   $("dmPlay").addEventListener("click",()=>{if(state.elapsed>=state.duration)state.elapsed=0;play();});
   $("dmPause").addEventListener("click",pause);
