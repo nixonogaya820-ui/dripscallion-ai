@@ -617,6 +617,89 @@ export default {
       }
     }
 
+    // Story Director: convert the user's complete story into a strict, ordered animation plan.
+    if (url.pathname === "/api/movie/plan" && request.method === "POST") {
+      const movieUserId = await getMovieUserId(request);
+      if (!movieUserId) return jsonResponse({ error: "Please log in before planning an animation." }, 401, cors);
+      if (!env.AI) return jsonResponse({ error: "Workers AI is not configured." }, 503, cors);
+      let payload;
+      try { payload = await request.json(); } catch { return jsonResponse({ error: "Invalid story planning request." }, 400, cors); }
+      const story = typeof payload?.story === "string" ? payload.story.trim() : "";
+      if (!story) return jsonResponse({ error: "Write your story before creating an animation." }, 400, cors);
+      if (story.length > 10000) return jsonResponse({ error: "The story is too long. Keep it under 10,000 characters." }, 413, cors);
+      const setting = typeof payload.setting === "string" ? payload.setting.trim().slice(0, 500) : "";
+      const characters = typeof payload.characters === "string" ? payload.characters.trim().slice(0, 1000) : "";
+      const style = typeof payload.style === "string" ? payload.style.trim().slice(0, 120) : "Cinematic detailed 2D";
+      const genre = typeof payload.genre === "string" ? payload.genre.trim().slice(0, 120) : "Adventure";
+      const plannerSystem = `You are a professional animation story editor and storyboard director.
+Convert the user's story into a faithful, chronological storyboard for a 2D animated film.
+Return ONLY valid JSON. No markdown fences, explanations, or text outside JSON.
+Do not rewrite the story into a different story. Do not invent people, animals, props, dialogue, events, or locations.
+Preserve every named character, species, relationship, and the exact order of the important actions.
+If the story has fewer than six distinct beats, use fewer scenes. Use 1 to 6 scenes only.
+Each scene must depict a specific event/action from the story, not generic walking or standing.
+Do not turn a human into an animal or an animal into a human.
+Keep character appearance and environment consistent across scenes.
+Use concise but visually concrete descriptions suitable for a video-generation model.
+JSON schema:
+{
+  "title": "short title",
+  "character_bible": "stable visual description of every character actually in the story",
+  "world_bible": "stable visual description of the story's setting and atmosphere",
+  "scenes": [
+    {
+      "action": "the exact main action occurring in this scene",
+      "visual_prompt": "who is visible, their positions, expressions, props, and environment details",
+      "camera": "shot size, angle, and camera movement",
+      "continuity": "what must remain consistent from adjacent scenes"
+    }
+  ]
+}
+If the user does not specify a visual detail, make only minimal neutral choices needed to visualize the stated action. Never add a second human or animal unless the story contains one.`;
+      const plannerUser = [
+        "STORY (source of truth; preserve its events and order):",
+        story,
+        "SETTING REQUEST: " + (setting || "Use the setting explicitly described in the story."),
+        "CHARACTERS REQUEST: " + (characters || "Use only characters explicitly present in the story."),
+        "ART STYLE: " + style,
+        "GENRE: " + genre
+      ].join("\n\n");
+      try {
+        const result = await env.AI.run(CHAT_MODEL, {
+          messages: [
+            { role: "system", content: plannerSystem },
+            { role: "user", content: plannerUser }
+          ],
+          max_tokens: 4096,
+          chat_template_kwargs: { enable_thinking: false }
+        });
+        const raw = getText(result);
+        if (!raw) return jsonResponse({ error: "Story Director returned an empty storyboard. Please try again." }, 502, cors);
+        const firstBrace = raw.indexOf("{");
+        const lastBrace = raw.lastIndexOf("}");
+        if (firstBrace < 0 || lastBrace <= firstBrace) return jsonResponse({ error: "Story Director returned invalid storyboard data. Please try again." }, 502, cors);
+        let plan;
+        try { plan = JSON.parse(raw.slice(firstBrace, lastBrace + 1)); }
+        catch { return jsonResponse({ error: "Story Director could not format the storyboard. Please try again." }, 502, cors); }
+        const scenes = Array.isArray(plan.scenes) ? plan.scenes.slice(0, 6).map(scene => ({
+          action: typeof scene?.action === "string" ? scene.action.trim().slice(0, 1200) : "",
+          visual_prompt: typeof scene?.visual_prompt === "string" ? scene.visual_prompt.trim().slice(0, 1800) : "",
+          camera: typeof scene?.camera === "string" ? scene.camera.trim().slice(0, 500) : "",
+          continuity: typeof scene?.continuity === "string" ? scene.continuity.trim().slice(0, 500) : ""
+        })).filter(scene => scene.action && scene.visual_prompt) : [];
+        if (!scenes.length) return jsonResponse({ error: "Story Director could not identify clear story actions. Add more detail and try again." }, 422, cors);
+        return jsonResponse({
+          title: typeof plan.title === "string" ? plan.title.trim().slice(0, 160) : story.slice(0, 120),
+          character_bible: typeof plan.character_bible === "string" ? plan.character_bible.trim().slice(0, 2500) : "Use only the characters described in the story.",
+          world_bible: typeof plan.world_bible === "string" ? plan.world_bible.trim().slice(0, 1800) : setting || "Use the location described in the story.",
+          scenes
+        }, 200, cors);
+      } catch (error) {
+        console.error("Story Director planning error:", error);
+        return jsonResponse({ error: error.message || "Story Director could not plan this story." }, 502, cors);
+      }
+    }
+
     // Free Hugging Face LTX text-to-video queue. Prompts are sent to the public Space only after the user starts rendering.
     if (url.pathname === "/api/movie" && request.method === "POST") {
       if (!env.MOVIE_DB) return jsonResponse({ error: "Movie database is not configured." }, 503, cors);
