@@ -20,7 +20,7 @@
   .dm-output{display:none;margin-top:18px;border-top:1px solid #2b3450;padding-top:16px}.dm-output.show{display:block}
   .dm-output h3{font-size:15px;margin:0 0 10px}.dm-result{white-space:pre-wrap;overflow-wrap:anywhere;background:#090f20;border:1px solid #303957;border-radius:12px;padding:14px;font-size:12px;line-height:1.7;max-height:42vh;overflow:auto}
   .dm-note{font-size:10px;color:#929bb5;line-height:1.6;margin-top:12px}
-  .dm-animation-box{grid-column:1/-1;padding:13px;border:1px solid #51477e;background:#17152d;border-radius:13px}
+  .dm-animation-box{display:none!important}
   .dm-animation-box h3{font-size:13px;margin:0 0 8px}.dm-animation-help{font-size:10px;color:#aaa4c9;line-height:1.6;margin-bottom:10px}
   .dm-photo-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:10px;align-items:start}
   .dm-photo-preview{display:none;width:100%;max-height:190px;object-fit:contain;background:#080d1a;border:1px solid #353b59;border-radius:9px}
@@ -42,7 +42,7 @@
   overlay.id = "dripsMovieOverlay";
   overlay.innerHTML = `
     <section class="dm-panel" role="dialog" aria-modal="true" aria-label="DRIPSCALLION Movie Studio">
-      <div class="dm-head"><div><h2>🎬 DRIPSCALLION AI MOVIE STUDIO</h2><p>Story → screenplay → real moving video clips.</p></div><button class="dm-close" id="dmClose" type="button">✕</button></div>
+      <div class="dm-head"><div><h2>🎞️ DRIPSCALLION AI — 2D ANIMATION STUDIO</h2><p>2D hand-drawn style · moving characters · action-led storytelling.</p></div><button class="dm-close" id="dmClose" type="button">✕</button></div>
       <div class="dm-grid">
         <div class="dm-field full"><label for="dmIdea">MOVIE IDEA / STORY</label><textarea id="dmIdea" placeholder="Describe the movie you want to create..."></textarea></div>
         <div class="dm-field"><label for="dmGenre">GENRE</label><select id="dmGenre"><option>Action adventure</option><option>Drama</option><option>Science fiction</option><option>Fantasy</option><option>Comedy</option><option>Thriller / mystery</option><option>Documentary</option></select></div>
@@ -52,7 +52,7 @@
         <div class="dm-field"><label for="dmSpeechSpeed">DIALOGUE SPEED</label><select id="dmSpeechSpeed"><option value="natural">Natural everyday pace</option><option value="slow">Slow and deliberate when the scene needs it</option><option value="fast">Fast but clearly understandable</option><option value="adaptive">Adaptive: changes naturally by emotion and scene</option></select></div>
         <div class="dm-field"><label for="dmActing">ACTING & MOVEMENT</label><select id="dmActing"><option>Natural realistic human acting</option><option>Expressive cinematic acting</option><option>Subtle restrained acting</option><option>High-energy action performance</option></select></div>
         <div class="dm-field full"><label for="dmSetting">MOVIE SETTING / COUNTRY</label><input id="dmSetting" placeholder="e.g. Kenya, London, New York, fictional world, or multiple countries"></div>
-        <div class="dm-field"><label for="dmLook">VISUAL STYLE</label><select id="dmLook"><option>Cinematic realistic</option><option>Hollywood action</option><option>Photorealistic drama</option><option>Clean 2D cartoon animation</option><option>Cinematic 3D animation (original characters)</option><option>Anime</option><option>Fantasy cinematic</option><option>Documentary realism</option></select></div>
+        <div class="dm-field"><label for="dmLook">ANIMATION STYLE</label><select id="dmLook"><option selected>Traditional hand-drawn 2D animation</option></select></div>
         <div class="dm-animation-box">
           <h3>🎞️ OPTIONAL: Photo-to-Video</h3>
           <div class="dm-animation-help">Hii ni option ya ziada tu. Kwa kutengeneza video kutoka kwenye maandishi, usi-upload picha; andika story yako kisha tumia hatua za video zilizo chini.</div>
@@ -68,15 +68,15 @@
       <div class="dm-actions">
         <button class="dm-btn dm-primary" id="dmGenerate" type="button">1. Create screenplay</button>
         <button class="dm-btn" id="dmFrames" type="button" disabled>2. Prepare video scenes (text only)</button>
-        <button class="dm-btn" id="dmVideo" type="button" disabled>3. Generate scene video clips (free GPU)</button>
+        <button class="dm-btn" id="dmVideo" type="button" disabled>3. Generate 2D scene clips (free shared GPU)</button>
         <button class="dm-btn" id="dmSave" type="button" disabled>Save project</button>
         <button class="dm-btn" id="dmDownload" type="button" disabled>Download screenplay</button>
       </div>
       <div class="dm-status" id="dmStatus" aria-live="polite"></div>
       <div class="dm-output" id="dmOutput">
-        <h3>Screenplay & production blueprint</h3><div class="dm-result" id="dmResult"></div>
-        <h3 style="margin-top:16px">Text-to-video scenes & generated video clips</h3><div class="dm-scenes" id="dmScenes"></div>
-        <div class="dm-note">Text prompts huenda kwenye public Hugging Face LTX Video Space. Free GPU ina foleni na matumizi yenye kikomo. Kwa sasa kila scene hutolewa kama clip tofauti; kuziunganisha kuwa MP4 moja kunahitaji hatua ya ziada.</div>
+        <h3>2D animation story & action plan</h3><div class="dm-result" id="dmResult"></div>
+        <h3 style="margin-top:16px">2D animated scene clips</h3><div class="dm-scenes" id="dmScenes"></div>
+        <div class="dm-note">2D-only mode. The free preview can render up to 6 short 2D scene clips (3 seconds each) using the shared video queue. It is not yet a complete 60-minute assembled film. No live-action or 3D mode is offered here.</div>
       </div>
       <div style="margin-top:18px;border-top:1px solid #2b3450;padding-top:12px"><h3 style="font-size:13px">Saved projects on this device</h3><div class="dm-projects" id="dmProjects"></div></div>
     </section>`;
@@ -182,11 +182,11 @@
   $("dmGenerate").addEventListener("click",async()=>{
     const idea=$("dmIdea").value.trim();if(!idea){setStatus("Andika kwanza wazo la movie yako.");return}
     if(busy)return;busy=true;$("dmGenerate").disabled=true;$("dmFrames").disabled=true;$("dmVideo").disabled=true;$("dmSave").disabled=true;$("dmDownload").disabled=true;$("dmOutput").classList.remove("show");frames=[];latest="";
-    const duration=$("dmDuration").value,genre=$("dmGenre").value,language=$("dmLanguage").value,accent=$("dmAccent").value,speechSpeed=$("dmSpeechSpeed").value,acting=$("dmActing").value,setting=$("dmSetting").value.trim()||"Choose locations that best fit the story; not limited to Kenya",look=$("dmLook").value;
+    const duration=$("dmDuration").value,genre=$("dmGenre").value,language="No dialogue",accent="Not applicable",speechSpeed="Not applicable",acting=$("dmActing").value,setting=$("dmSetting").value.trim()||"Choose locations that best fit the story; not limited to Kenya",look="Traditional hand-drawn 2D animation";
     const characters=$("dmCharacters").value.trim()||"Create original fictional characters and include a character bible.";
     const rules=$("dmRules").value.trim()||"Use a coherent beginning, middle and complete ending.";
-    const prompt=`You are DRIPSCALLION AI MOVIE STUDIO's screenwriter. Create an original ${duration}-minute ${genre} movie in ${language}. Main voice accent/dialect: ${accent}. Dialogue speed: ${speechSpeed}. Acting style: ${acting}. Setting: ${setting}. Visual direction: ${look}. The film may be set anywhere in the world; do not assume Kenya unless requested.
-If Visual direction is Clean 2D cartoon animation, use polished hand-drawn 2D character animation with appealing natural human and animal designs, expressive faces, consistent character model sheets, clean linework, layered painted backgrounds, smooth frame-to-frame movement, convincing body mechanics and professional cinematic composition. Avoid crude stick figures, circle-head designs or rough visuals. If Visual direction is Cinematic 3D animation (original characters), treat this as a premium feature-animation production: fully 3D CGI characters (humans and/or animals as the story requires), original non-infringing designs, expressive readable faces, appealing but believable anatomy, detailed hair/fur/cloth materials, physically coherent movement, carefully staged character acting, richly modeled environments, cinematic composition, motivated camera movement, atmospheric depth, high-quality global illumination and polished feature-film lighting. Maintain exact character model identity, proportions, wardrobe, colours and scale across every scene. Do not imitate named copyrighted characters or existing movie designs. Write every action so it can be animated in 3D.
+    const prompt=`You are DRIPSCALLION AI 2D ANIMATION DIRECTOR. Create an original ${duration}-minute ${genre} animated film. This is strictly traditional hand-drawn 2D animation, never live-action, photorealistic or 3D. No spoken dialogue or narration is required. Tell the story visually through continuous character actions, facial expressions, gestures, movement, staging, camera movement, music and sound effects. Setting: ${setting}. Acting style: ${acting}. The film may be set anywhere in the world; do not assume Kenya unless requested.
+Use traditional hand-drawn 2D animation only: expressive human and animal characters, consistent model sheets, clean organic linework, painted backgrounds, layered foregrounds, frame-by-frame movement, convincing body mechanics, readable facial expressions, cinematic 2D camera staging. Avoid stick figures, static slideshow frames and photorealistic/live-action imagery. Maintain character identity, proportions, wardrobe, colours and scale across all scenes. Every scene must contain visible action that progresses over time.
 MOVIE IDEA: ${idea}
 CHARACTERS: ${characters}
 REQUIRED DETAILS: ${rules}
@@ -195,10 +195,10 @@ Return a complete and coherent production blueprint in Markdown:
 2. Story summary with beginning, middle, climax and ending
 3. Character bible with stable appearance, wardrobe, personality and voice for each character. If no reference photos exist, create fictional character designs.
 4. World and location bible
-5. Screenplay with scene headings, action, natural dialogue and transitions, paced for the requested runtime. Dialogue must sound naturally human: no robotic pacing, unnatural pauses or stretched syllables. Adapt speaking rate to emotion and scene; fast speech remains intelligible. Use authentic selected languages, dialects and accents, with correct grammar and idioms. For multilingual films, assign each character a language/accent profile and keep it consistent. Distinguish standard Kiswahili, Kenyan Sheng and Coastal Kiswahili rather than blending them carelessly. Include natural turn-taking, breaths, reactions and interruptions where appropriate. Acting direction must specify believable eye-lines, facial expressions, gestures, posture, walking/running, turns, interaction with props and coordinated movement; maintain body/wardrobe/prop continuity.
+5. Silent visual-action sequence with scene headings, clear physical actions, facial expressions, gestures, reactions and transitions. No spoken dialogue or narration. Music and sound effects may support the action. Acting direction must specify believable eye-lines, facial expressions, gestures, posture, walking/running, turns, interaction with props and coordinated movement; maintain body/wardrobe/prop continuity.
 6. At least 6 numbered scenes, each with a short scene title, location, characters, action, spoken dialogue, performance notes and a standalone detailed cinematic STILL-IMAGE prompt. Describe a single frozen frame, camera framing, lighting, atmosphere and continuity. No text or captions inside images. Also provide a separate VIDEO-ACTION brief per scene describing continuous actor movement, camera movement, timing and interaction for a future video engine; do not claim a still image is video.
 7. Continuity checklist for faces, hair, wardrobe, props and timeline.
-Do not claim video has been rendered. Give a complete ending, no placeholders.`;
+Do not include spoken dialogue. Give a complete visual ending. Do not claim video has been rendered. Give no placeholders.`;
     try{
       setStatus("DRIPSCALLION AI inaandika screenplay...");
       const data=await post("/chat",{message:prompt});latest=String(data.response||"").trim();if(!latest)throw new Error("AI haikurudisha screenplay.");
@@ -253,20 +253,20 @@ Do not claim video has been rendered. Give a complete ending, no placeholders.`;
         for(let i=0;i<source.length;i+=chunkSize)sections.push(source.slice(i,i+chunkSize).join("\n"));
       }
       if(!sections.length)throw new Error("Screenplay haina scene/action text ya kutosha. Tengeneza screenplay kwanza.");
-      if(sections.length>120)throw new Error("Screenplay ina scenes zaidi ya 120. Gawa screenplay katika sehemu zisizozidi 120 kwa render moja.");
-      // Render only real screenplay scenes. Never duplicate the last scene to pad a fixed count.
+      if(sections.length>6)throw new Error("Free 2D preview inaruhusu hadi scenes 6 kwa movie moja. Punguza screenplay scenes au tumia sehemu ya kwanza.");
+      // The current free LTX queue supports at most six scenes per movie request.
       const selected=sections;
-      const look=$("dmLook")?.value||"Cinematic 3D animation (original characters)";
+      const look="Traditional hand-drawn 2D animation";
       const style=look.toLowerCase().includes("2d")
         ?"Polished 2D animated video, consistent character designs, clean linework, expressive acting, layered moving backgrounds, smooth frame-to-frame motion."
         :"Cinematic 3D animated video, original consistent 3D characters, detailed modeled environment, expressive natural acting, coherent body mechanics, cloth and hair motion, cinematic lighting.";
       frames=selected.map((part,i)=>{
         const clean=part.replace(/\s+/g," ").trim().slice(0,3900);
-        const prompt="Generate a continuous 6-second TEXT-TO-VIDEO scene directly from this screenplay excerpt. "+style+" Show visible movement throughout the clip, not a still image, slideshow or montage. Preserve character identity, wardrobe, props, location and story continuity. Use natural human movement and believable camera motion. No captions or written text. Do not invent dialogue; use only dialogue present in the excerpt.\nSCREENPLAY EXCERPT: "+clean;
+        const prompt="Generate a continuous 3-second TEXT-TO-VIDEO scene directly from this screenplay excerpt. "+style+" Show continuous visible 2D character action throughout the clip, not a still image, slideshow or montage. Preserve character identity, wardrobe, props, location and story continuity. Animate clear body movement, facial reactions, animal motion, environmental motion and cinematic 2D camera movement. No dialogue, narration, captions or written text.\nSCREENPLAY EXCERPT: "+clean;
         return {sceneId:"scene_"+String(i+1).padStart(3,"0"),title:"Scene "+(i+1),prompt,sourceExcerpt:clean,characterIds:[],audioCues:{}};
       });
       renderFrames();
-      setStatus("Scenes 6 zimeandaliwa ndani ya browser bila kutumia Cloudflare AI neurons. Sasa unaweza kujaribu Generate & assemble MP4; video rendering bado inahitaji Movie Orchestrator GPU engine iliyounganishwa.");
+      setStatus("2D action scenes zimeandaliwa. Hii bado ni scene plan; MP4 rendering itahitaji video renderer inayopatikana.");
       $("dmSave").disabled=false;
     }catch(e){frames=[];renderFrames();setStatus("Scene preparation imesimama: "+e.message)}
     finally{busy=false;$("dmFrames").disabled=!latest}
@@ -341,7 +341,7 @@ Do not claim video has been rendered. Give a complete ending, no placeholders.`;
     }
     throw new Error("Movie rendering is still running. Check the movie job status later.");
   }
-  $("dmVideo").textContent="3. Generate scene video clips (free GPU)";
+  $("dmVideo").textContent="3. Generate 2D scene clips (free shared GPU)";
   $("dmVideo").addEventListener("click",async()=>{
     if(!frames.length||busy)return;
     busy=true;$("dmVideo").disabled=true;$("dmFrames").disabled=true;
