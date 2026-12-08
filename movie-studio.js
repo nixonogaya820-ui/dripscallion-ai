@@ -212,28 +212,33 @@
   async function startAIGeneration(){
     if(!state.created||state.moviePolling)return;
     $("dmRenderAI").disabled=true;$("dmAIResults").innerHTML="";$("dmProgress").style.width="0%";
+    let stage="login";
     $("dmStatus").textContent="Inaandaa scene prompts kutoka kwenye story yako na kutuma kwa AI video engine...";
     try{
       const headers=await movieAuthHeaders();
       const story=$("dmIdea").value.trim();
+      stage="story planning";
       $("dmStatus").textContent="DRIPSCALLION story director is analyzing characters, actions, locations and scene order...";
       const planResponse=await fetch("/api/movie/plan",{method:"POST",headers,body:JSON.stringify({story,setting:$("dmSetting").value,characters:$("dmCharacters").value,style:$("dmArt").value,genre:$("dmGenre").value})});
-      const plan=await planResponse.json().catch(()=>({}));
-      if(!planResponse.ok)throw new Error(plan.error||"Story planning failed.");
+      const plan=(await planResponse.json().catch(()=>null))||{};
+      if(!planResponse.ok)throw new Error("Story Director ("+planResponse.status+"): "+(plan.error||plan.message||"Server returned no error details."));
+      if(!Array.isArray(plan.scenes))throw new Error("Story Director returned an invalid storyboard (scenes missing).");
       const scenes=plan.scenes.map((scene,i)=>({prompt:makeVideoScenePrompt(scene,i,plan),seconds:3}));
       if(!scenes.length)throw new Error("No animation scenes were planned.");
+      stage="video submission";
       $("dmStatus").textContent="Storyboard ready: "+scenes.length+" chronological scenes. Sending shots to the video renderer...";
       const response=await fetch("/api/movie",{method:"POST",headers,body:JSON.stringify({title:plan.title||story.slice(0,150),scenes})});
-      const data=await response.json().catch(()=>({}));
-      if(!response.ok)throw new Error(data.error||"AI video request failed ("+response.status+").");
+      const data=(await response.json().catch(()=>null))||{};
+      if(!response.ok)throw new Error("Video renderer ("+response.status+"): "+(data.error||data.message||"Server returned no error details."));
       state.movieId=data.movieId;
-      if(!state.movieId)throw new Error("AI engine haikurudisha movie job ID.");
-      state.moviePolling=true;
+      if(!state.movieId)throw new Error("Video renderer accepted no movie job ID.");
+      state.moviePolling=true;stage="video status";
       $("dmStatus").textContent="AI job imekubaliwa. Provider: "+(data.provider||"AI video")+". Ina-render scene moja baada ya nyingine.";
       await checkMovieStatus();
     }catch(err){
       state.moviePolling=false;$("dmRenderAI").disabled=false;
-      $("dmStatus").textContent="AI video haijaanza: "+(err.message||err);
+      const detail=typeof err?.message==="string"&&err.message.trim()?err.message.trim():String(err??"Unknown error");
+      $("dmStatus").textContent="AI video haijaanza ("+stage+"): "+detail;
     }
   }
   $("dmRenderAI").addEventListener("click",startAIGeneration);
