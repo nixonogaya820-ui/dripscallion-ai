@@ -176,18 +176,17 @@
     if(!session?.access_token)throw new Error("Login session imeisha. Ingia tena kisha ujaribu.");
     return {"Content-Type":"application/json","Authorization":"Bearer "+session.access_token};
   }
-  function makeVideoScenePrompt(scene,index){
-    const setting=$("dmSetting").value.trim()||"the story's natural environment";
-    const characters=$("dmCharacters").value.trim()||"only the characters explicitly described in this scene";
-    const art=$("dmArt").value,genre=$("dmGenre").value;
+  function makeVideoScenePrompt(scene,index,plan){
     return [
-      "Create one continuous 3-second animated video shot, not a still image, not a slideshow.",
-      "STYLE: polished professional 2D "+art+", cinematic animation, detailed expressive character design, clean hand-drawn linework, layered painted background, coherent anatomy, natural motion, deliberate camera movement, rich lighting and shadows.",
-      "GENRE: "+genre+". SETTING: "+setting+". CHARACTER DESIGN GUIDE: "+characters+".",
-      "STORY ACTION — follow exactly; do not invent extra characters, objects, locations, dialogue, or actions: "+scene.description,
-      "Show the described action clearly from beginning to end. Keep the subject count and species exactly as described. No generic people walking unless walking is explicitly stated. No text, subtitles, logos, watermarks, or scene labels.",
-      "This is scene "+(index+1)+" of "+state.scenes.length+" in one story. Maintain the same visual style and character appearance across scenes."
-    ].join(" ");
+      "One continuous 3-second professional 2D animated film shot with visible purposeful character movement, not a still or slideshow.",
+      "STYLE: mature cinematic "+$("dmArt").value+", expressive coherent character anatomy, detailed painted environments, layered depth, natural light and shadows.",
+      "CHARACTER BIBLE — same designs in every shot: "+plan.character_bible,
+      "WORLD BIBLE — preserve location and environment continuity: "+plan.world_bible,
+      "EXACT ACTION in this chronological shot: "+scene.action+". Visual details: "+scene.visual_prompt,
+      "CAMERA: "+scene.camera+". CONTINUITY: "+scene.continuity,
+      "GENRE: "+$("dmGenre").value+". Follow only this action. Do not add characters, animals, props, locations, dialogue or actions. Do not replace the stated action with walking. Preserve exact subject count and species. No text, captions, logos or watermark.",
+      "Shot "+(index+1)+" of "+plan.scenes.length+"."
+    ].join(" ").slice(0,4900);
   }
   async function checkMovieStatus(){
     if(!state.movieId)return;
@@ -216,8 +215,15 @@
     $("dmStatus").textContent="Inaandaa scene prompts kutoka kwenye story yako na kutuma kwa AI video engine...";
     try{
       const headers=await movieAuthHeaders();
-      const scenes=state.scenes.slice(0,6).map((scene,i)=>({prompt:makeVideoScenePrompt(scene,i),seconds:3}));
-      const response=await fetch("/api/movie",{method:"POST",headers,body:JSON.stringify({title:($("dmIdea").value.trim().slice(0,150)||"DRIPSCALLION 2D Story"),scenes})});
+      const story=$("dmIdea").value.trim();
+      $("dmStatus").textContent="DRIPSCALLION story director is analyzing characters, actions, locations and scene order...";
+      const planResponse=await fetch("/api/movie/plan",{method:"POST",headers,body:JSON.stringify({story,setting:$("dmSetting").value,characters:$("dmCharacters").value,style:$("dmArt").value,genre:$("dmGenre").value})});
+      const plan=await planResponse.json().catch(()=>({}));
+      if(!planResponse.ok)throw new Error(plan.error||"Story planning failed.");
+      const scenes=plan.scenes.map((scene,i)=>({prompt:makeVideoScenePrompt(scene,i,plan),seconds:3}));
+      if(!scenes.length)throw new Error("No animation scenes were planned.");
+      $("dmStatus").textContent="Storyboard ready: "+scenes.length+" chronological scenes. Sending shots to the video renderer...";
+      const response=await fetch("/api/movie",{method:"POST",headers,body:JSON.stringify({title:plan.title||story.slice(0,150),scenes})});
       const data=await response.json().catch(()=>({}));
       if(!response.ok)throw new Error(data.error||"AI video request failed ("+response.status+").");
       state.movieId=data.movieId;
