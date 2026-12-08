@@ -29,7 +29,7 @@
   overlay.id="dripsMovieOverlay";
   overlay.innerHTML=`
     <section class="dm-panel" role="dialog" aria-modal="true" aria-label="2D Animation Studio">
-      <div class="dm-head"><div><h2>🎞️ DRIPSCALLION — 2D ANIMATION STUDIO</h2><p>Original cartoon scenes · continuous character movement · export a playable video</p></div><button class="dm-close" id="dmClose" type="button">✕</button></div>
+      <div class="dm-head"><div><h2>🎞️ DRIPSCALLION — 2D ANIMATION STUDIO</h2><p>Cinematic 2D scenes · detailed characters and animals · continuous movement</p></div><button class="dm-close" id="dmClose" type="button">✕</button></div>
       <div class="dm-grid">
         <div class="dm-field full"><label for="dmIdea">STORY / WHAT SHOULD HAPPEN?</label><textarea id="dmIdea" placeholder="Example: Two friends travel from Machakos to a waterfall, cross a forest, help a lost animal and reach home at sunset. Describe the actions and ending."></textarea></div>
         <div class="dm-field"><label for="dmGenre">STORY MOOD</label><select id="dmGenre"><option>Adventure</option><option>Comedy</option><option>Fantasy</option><option>Everyday life</option><option>Nature journey</option><option>Mystery</option><option>Music and dance</option></select></div>
@@ -37,7 +37,7 @@
         <div class="dm-field"><label for="dmLanguage">STORY LANGUAGE</label><select id="dmLanguage"><option>Multilingual</option><option>English</option><option>Kiswahili</option><option>Kenyan Sheng</option><option>English and Kiswahili</option></select></div>
         <div class="dm-field"><label for="dmSetting">WORLD / LOCATION</label><input id="dmSetting" placeholder="Kenya, Machakos, forest, fantasy world..."></div>
         <div class="dm-field"><label for="dmCharacters">CHARACTERS</label><input id="dmCharacters" placeholder="Two friends, a dog, a bird..."></div>
-        <div class="dm-field"><label for="dmArt">2D ART STYLE</label><select id="dmArt"><option>Hand-drawn cartoon</option><option>Anime-inspired 2D</option><option>Storybook illustration</option><option>Bold comic animation</option></select></div>
+        <div class="dm-field"><label for="dmArt">2D ART STYLE</label><select id="dmArt"><option selected>Cinematic detailed 2D</option><option>Hand-drawn animation</option><option>Anime-inspired 2D</option><option>Graphic novel</option></select></div>
       </div>
       <div class="dm-preview">
         <div class="dm-canvas-wrap"><canvas id="dmCanvas" width="960" height="540" aria-label="Live 2D animation preview"></canvas></div>
@@ -85,23 +85,29 @@
   }
   function person(x,y,t,color,scale,phase,action){
     ctx.save();ctx.translate(x,y);ctx.scale(scale,scale);
-    const swing=Math.sin(t*(action==="run"?11:action==="look"?2:7)+phase)*(action==="look"?.12:action==="celebrate"?.45:1),hop=action==="cross"?Math.abs(Math.sin(t*3+phase))*13:action==="celebrate"?Math.abs(Math.sin(t*5+phase))*8:0,bob=Math.sin(t*14+phase)*3-hop;
-    ctx.lineCap="round";ctx.lineJoin="round";
-    ctx.strokeStyle="#352b36";ctx.lineWidth=10;
-    ctx.beginPath();ctx.moveTo(-7,48);ctx.lineTo(-13+swing*16,83);ctx.lineTo(-19+swing*22,112);ctx.stroke();
-    ctx.beginPath();ctx.moveTo(8,48);ctx.lineTo(15-swing*16,82);ctx.lineTo(20-swing*22,112);ctx.stroke();
-    ctx.strokeStyle="#252b3a";ctx.lineWidth=7;ctx.beginPath();ctx.moveTo(-19+swing*22,112);ctx.lineTo(-5+swing*22,112);ctx.moveTo(20-swing*22,112);ctx.lineTo(34-swing*22,112);ctx.stroke();
-    ctx.fillStyle=color;ctx.beginPath();ctx.roundRect(-24,5+bob,48,54,12);ctx.fill();
-    ctx.strokeStyle="#bd805f";ctx.lineWidth=8;ctx.beginPath();ctx.moveTo(-20,16+bob);ctx.lineTo(action==="celebrate"?-42:-35-swing*13,action==="celebrate"?-12:48+bob);ctx.moveTo(20,16+bob);ctx.lineTo(action==="celebrate"?42:34+swing*13,action==="celebrate"?-12:45+bob);ctx.stroke();
-    ctx.fillStyle="#8b543e";ctx.beginPath();ctx.arc(0,-15+bob,22,0,Math.PI*2);ctx.fill();
-    ctx.fillStyle="#30252b";ctx.beginPath();ctx.arc(-1,-23+bob,22,Math.PI,Math.PI*2);ctx.fill();
-    ctx.fillStyle="#fff";ctx.beginPath();ctx.arc(8,-17+bob,3,0,Math.PI*2);ctx.fill();
-    ctx.fillStyle="#30252b";ctx.beginPath();ctx.arc(9,-17+bob,1.5,0,Math.PI*2);ctx.fill();
-    ctx.strokeStyle="#603d35";ctx.lineWidth=2;ctx.beginPath();ctx.arc(5,-7+bob,6,.15,1.8);ctx.stroke();
-    ctx.restore();
+    const stride=Math.sin(t*(action==="run"?10:6)+phase),lift=action==="run"?Math.max(0,Math.cos(t*10+phase))*9:Math.max(0,Math.sin(t*3+phase))*3,legA=stride*23,legB=-stride*23,armA=-stride*17,armB=stride*17;
+    ctx.fillStyle="#17202a55";ctx.beginPath();ctx.ellipse(4,116,34,7,0,0,Math.PI*2);ctx.fill();
+    function limb(p,w,c){ctx.strokeStyle=c;ctx.lineWidth=w;ctx.lineCap="round";ctx.lineJoin="round";ctx.beginPath();ctx.moveTo(p[0][0],p[0][1]);for(let i=1;i<p.length;i++)ctx.lineTo(p[i][0],p[i][1]);ctx.stroke();}
+    limb([[-9,48-lift],[-13+legA*.45,78-lift],[-17+legA,104-lift]],11,"#30313b");
+    limb([[9,48-lift],[13+legB*.45,78-lift],[18+legB,104-lift]],11,"#30313b");
+    limb([[-17+legA,104-lift],[-4+legA,107-lift]],8,"#242a36");limb([[18+legB,104-lift],[32+legB,107-lift]],8,"#242a36");
+    ctx.fillStyle=color;ctx.beginPath();ctx.moveTo(-17,2-lift);ctx.quadraticCurveTo(-26,5-lift,-27,19-lift);ctx.lineTo(-22,54-lift);ctx.quadraticCurveTo(0,62-lift,23,53-lift);ctx.lineTo(27,17-lift);ctx.quadraticCurveTo(24,4-lift,15,2-lift);ctx.closePath();ctx.fill();
+    ctx.strokeStyle="#ffffff45";ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(-8,12-lift);ctx.quadraticCurveTo(-3,29-lift,-9,48-lift);ctx.moveTo(9,15-lift);ctx.lineTo(14,44-lift);ctx.stroke();
+    limb([[-22,13-lift],[-29+armA*.5,34-lift],[-31+armA,47-lift]],8,"#8c5947");limb([[22,13-lift],[29+armB*.5,34-lift],[31+armB,47-lift]],8,"#8c5947");
+    ctx.fillStyle="#a96e56";for(const q of [[-31+armA,47-lift],[31+armB,47-lift]]){ctx.beginPath();ctx.arc(q[0],q[1],5,0,Math.PI*2);ctx.fill();}
+    ctx.fillStyle="#8e5947";ctx.fillRect(-6,-7-lift,12,15);ctx.fillStyle="#a96b52";ctx.beginPath();ctx.ellipse(0,-23-lift,19,24,0,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle="#6c4035";ctx.beginPath();ctx.arc(-19,-24-lift,4,0,Math.PI*2);ctx.arc(19,-24-lift,4,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle="#241f28";ctx.beginPath();ctx.moveTo(-19,-28-lift);ctx.quadraticCurveTo(-22,-54-lift,2,-51-lift);ctx.quadraticCurveTo(23,-48-lift,20,-26-lift);ctx.lineTo(12,-32-lift);ctx.quadraticCurveTo(-2,-36-lift,-19,-28-lift);ctx.fill();
+    ctx.strokeStyle="#392a29";ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(2,-31-lift);ctx.lineTo(10,-32-lift);ctx.stroke();ctx.fillStyle="#fff";ctx.beginPath();ctx.ellipse(8,-25-lift,4,3.2,0,0,Math.PI*2);ctx.fill();ctx.fillStyle="#211d22";ctx.beginPath();ctx.arc(9,-25-lift,1.8,0,Math.PI*2);ctx.fill();
+    ctx.strokeStyle="#694034";ctx.lineWidth=1.8;ctx.beginPath();ctx.moveTo(4,-13-lift);ctx.quadraticCurveTo(10,-9-lift,14,-14-lift);ctx.stroke();ctx.restore();
   }
   function animal(x,y,t){
-    ctx.save();ctx.translate(x,y+Math.sin(t*8)*3);ctx.fillStyle="#c68b4d";ctx.beginPath();ctx.ellipse(0,0,33,19,0,0,Math.PI*2);ctx.fill();ctx.beginPath();ctx.arc(27,-13,15,0,Math.PI*2);ctx.fill();ctx.beginPath();ctx.moveTo(17,-24);ctx.lineTo(13,-42);ctx.lineTo(27,-30);ctx.moveTo(33,-24);ctx.lineTo(43,-40);ctx.lineTo(44,-19);ctx.fill();ctx.strokeStyle="#5d4233";ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(-16,12);ctx.lineTo(-19,31);ctx.moveTo(13,12);ctx.lineTo(17,31);ctx.stroke();ctx.fillStyle="#28232a";ctx.beginPath();ctx.arc(32,-16,2.5,0,Math.PI*2);ctx.fill();ctx.restore();
+    ctx.save();ctx.translate(x,y+Math.sin(t*5)*2);ctx.strokeStyle="#815735";ctx.lineWidth=6;ctx.lineCap="round";
+    ctx.beginPath();ctx.moveTo(-20,8);ctx.lineTo(-24,29);ctx.moveTo(-5,10);ctx.lineTo(-6,30);ctx.moveTo(17,8);ctx.lineTo(20,29);ctx.moveTo(29,5);ctx.lineTo(34,27);ctx.stroke();
+    ctx.fillStyle="#b97c43";ctx.beginPath();ctx.ellipse(0,0,34,18,-.05,0,Math.PI*2);ctx.fill();ctx.beginPath();ctx.arc(27,-13,15,0,Math.PI*2);ctx.fill();
+    ctx.beginPath();ctx.moveTo(18,-23);ctx.quadraticCurveTo(8,-42,24,-34);ctx.lineTo(29,-22);ctx.fill();ctx.beginPath();ctx.moveTo(31,-24);ctx.quadraticCurveTo(42,-42,45,-28);ctx.lineTo(40,-17);ctx.fill();
+    ctx.fillStyle="#e0b17b";ctx.beginPath();ctx.ellipse(39,-8,9,6,.2,0,Math.PI*2);ctx.fill();ctx.fillStyle="#211d22";ctx.beginPath();ctx.arc(32,-16,2.5,0,Math.PI*2);ctx.arc(46,-8,2,0,Math.PI*2);ctx.fill();
+    ctx.strokeStyle="#6b4531";ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(-32,-4);ctx.quadraticCurveTo(-48,-17,-43,-28);ctx.stroke();ctx.restore();
   }
   function draw(t){
     const total=state.duration,sceneIndex=Math.min(5,Math.floor((t/total)*6)),scene=state.scenes[sceneIndex]||{place:0,title:"Your story",seed:0};
