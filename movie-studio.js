@@ -45,10 +45,10 @@
           <button class="dm-btn dm-primary" id="dmCreate" type="button">Create 2D story</button>
           <button class="dm-btn" id="dmPlay" type="button" disabled>▶ Play preview</button>
           <button class="dm-btn" id="dmPause" type="button" disabled>Ⅱ Pause</button>
-          <button class="dm-btn" id="dmExport" type="button" disabled>Export video (WebM)</button>
+          <button class="dm-btn" id="dmExport" type="button" disabled>Export preview (WebM)</button><button class="dm-btn dm-primary" id="dmRenderAI" type="button" disabled>Generate AI 2D video</button>
           <span class="dm-pill" id="dmSceneLabel">Ready</span>
         </div>
-        <div class="dm-meter"><span id="dmProgress"></span></div>
+        <div class="dm-meter"><span id="dmProgress"></span></div><div id="dmAIResults" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;padding:10px"></div>
         <div class="dm-status" id="dmStatus" role="status">Andika wazo la story kisha bonyeza Create 2D story. Preview itaanza kuonyesha vitendo vinavyoendelea.</div>
       </div>
       <p class="dm-note">Hii ni renderer ya 2D inayochora na kuhuisha wahusika na mazingira kwenye browser; haihitaji GPU ya ziada wala huduma ya kulipia. Video hutengenezwa kwenye kifaa chako kwa kurekodi animation inayoendelea. Video ndefu hutumia RAM na nafasi ya kifaa; anza na dakika 1–5. Export inapatikana kwenye browser zinazounga mkono WebM.</p>
@@ -56,7 +56,7 @@
   document.body.appendChild(overlay);
   const $=id=>overlay.querySelector("#"+id);
   const canvas=$("dmCanvas"),ctx=canvas.getContext("2d");
-  const state={scenes:[],playing:false,created:false,start:0,elapsed:0,duration:300,raf:0,recorder:null,chunks:[],stream:null,exporting:false};
+  const state={scenes:[],playing:false,created:false,start:0,elapsed:0,duration:300,raf:0,recorder:null,chunks:[],stream:null,exporting:false,movieId:"",moviePolling:false};
   const W=960,H=540;
   const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
   const hash=s=>{let h=2166136261;for(let i=0;i<s.length;i++)h=Math.imul(h^s.charCodeAt(i),16777619);return h>>>0};
@@ -65,7 +65,9 @@
     const animalWords=["lion","simba","dog","puppy","wolf","fox","cat","kitten","elephant","bird","eagle","chicken","hen","cow","goat","sheep","horse","zebra","giraffe","monkey","snake","crocodile","rabbit","mouse","rat","bear","deer","donkey"];
     const humanWords=/\b(boy|girl|man|woman|person|people|child|children|king|queen|farmer|hunter|mother|father|son|daughter|friend|friends|teacher|student|warrior|soldier|he|she|they|him|her|kito|character)\b/i;
     const raw=(idea||"").split(/(?<=[.!?])\s+|\n+/).map(x=>x.trim()).filter(Boolean);
-    const sentences=raw.length?raw:[idea.trim()];
+    const sourceSentences=raw.length?raw:[idea.trim()];
+    const chunkSize=Math.max(1,Math.ceil(sourceSentences.length/6));
+    const sentences=[];for(let i=0;i<sourceSentences.length;i+=chunkSize)sentences.push(sourceSentences.slice(i,i+chunkSize).join(" "));
     return sentences.map((sentence,i)=>{
       const low=sentence.toLowerCase(), animal=animalWords.find(w=>new RegExp("\\b"+w+"\\b","i").test(low));
       let action="stand";
@@ -163,9 +165,69 @@
   $("dmCreate").addEventListener("click",()=>{
     const idea=$("dmIdea").value.trim();if(!idea){$("dmStatus").textContent="Andika story idea kwanza.";return;}
     pause();state.duration=Number($("dmDuration").value)||300;state.elapsed=0;state.start=0;
-    state.scenes=makeScenes(idea,$("dmSetting").value,$("dmGenre").value);state.created=true;
+    state.scenes=makeScenes(idea,$("dmSetting").value,$("dmGenre").value);state.created=true;state.movieId="";$("dmAIResults").innerHTML="";$("dmRenderAI").disabled=false;
     draw(0);$("dmPlay").disabled=false;$("dmPause").disabled=true;$("dmExport").disabled=false;
-    $("dmStatus").textContent="Scenes zimechukuliwa kutoka kwenye sentensi za prompt yako. Wahusika wasiotajwa hawataongezwa kwa template ya watu wawili. Bonyeza Play preview au Export video.";
+    $("dmStatus").textContent="Story imegawanywa hadi scenes 6. Preview ni ya browser; Generate AI 2D video hutuma kila scene kwa injini ya video ya AI (GPU ya bure yenye foleni/limit).";
+  });
+  async function movieAuthHeaders(){
+    if(typeof supabaseClient==="undefined")throw new Error("Ingia kwenye akaunti yako kwanza ili kutumia AI video.");
+    const {data:{session}}=await supabaseClient.auth.getSession();
+    if(!session?.access_token)throw new Error("Login session imeisha. Ingia tena kisha ujaribu.");
+    return {"Content-Type":"application/json","Authorization":"Bearer "+session.access_token};
+  }
+  function makeVideoScenePrompt(scene,index){
+    const setting=$("dmSetting").value.trim()||"the story's natural environment";
+    const characters=$("dmCharacters").value.trim()||"only the characters explicitly described in this scene";
+    const art=$("dmArt").value,genre=$("dmGenre").value;
+    return [
+      "Create one continuous 3-second animated video shot, not a still image, not a slideshow.",
+      "STYLE: polished professional 2D "+art+", cinematic animation, detailed expressive character design, clean hand-drawn linework, layered painted background, coherent anatomy, natural motion, deliberate camera movement, rich lighting and shadows.",
+      "GENRE: "+genre+". SETTING: "+setting+". CHARACTER DESIGN GUIDE: "+characters+".",
+      "STORY ACTION — follow exactly; do not invent extra characters, objects, locations, dialogue, or actions: "+scene.description,
+      "Show the described action clearly from beginning to end. Keep the subject count and species exactly as described. No generic people walking unless walking is explicitly stated. No text, subtitles, logos, watermarks, or scene labels.",
+      "This is scene "+(index+1)+" of "+state.scenes.length+" in one story. Maintain the same visual style and character appearance across scenes."
+    ].join(" ");
+  }
+  async function checkMovieStatus(){
+    if(!state.movieId)return;
+    const headers=await movieAuthHeaders();
+    const response=await fetch("/api/movie/status?movie_id="+encodeURIComponent(state.movieId),{headers:{"Authorization":headers.Authorization},cache:"no-store"});
+    const data=await response.json().catch(()=>({}));
+    if(!response.ok)throw new Error(data.error||"Movie status request failed.");
+    if(data.status==="failed")throw new Error(data.error||"AI video generation failed.");
+    const results=$("dmAIResults");
+    if(Array.isArray(data.video_urls)&&data.video_urls.length){
+      results.innerHTML=data.video_urls.map((url,i)=>'<div style="background:#101a30;border:1px solid #35415f;border-radius:10px;padding:8px"><div style="font-size:11px;color:#c9c2ff;margin-bottom:6px">AI SCENE '+(i+1)+'</div><video controls playsinline preload="metadata" style="width:100%;border-radius:7px;background:#050713" src="'+String(url).replace(/&/g,"&amp;").replace(/"/g,"&quot;")+'"></video><a href="'+String(url).replace(/&/g,"&amp;").replace(/"/g,"&quot;")+'" target="_blank" rel="noopener" style="display:block;color:#bdb0ff;font-size:11px;margin-top:6px">Open / save clip</a></div>').join("");
+    }
+    $("dmProgress").style.width=(100*(Number(data.completed_scenes||0)/Math.max(1,Number(data.total_scenes||state.scenes.length))))+"%";
+    if(data.status==="completed"){
+      state.moviePolling=false;
+      $("dmStatus").textContent="AI imemaliza scenes "+data.completed_scenes+"/"+data.total_scenes+". Clips zimeonyeshwa hapa chini; free LTX preview huzitoa tofauti, si MP4 moja iliyounganishwa.";
+      $("dmRenderAI").disabled=false;
+      return;
+    }
+    $("dmStatus").textContent="AI video inatengenezwa: "+(data.completed_scenes||0)+"/"+(data.total_scenes||state.scenes.length)+" scenes. GPU queue inaweza kuchukua muda.";
+    window.setTimeout(()=>checkMovieStatus().catch(err=>{state.moviePolling=false;$("dmRenderAI").disabled=false;$("dmStatus").textContent="Status check: "+err.message;}),12000);
+  }
+  $("dmRenderAI").addEventListener("click",async()=>{
+    if(!state.created||state.moviePolling)return;
+    $("dmRenderAI").disabled=true;$("dmAIResults").innerHTML="";$("dmProgress").style.width="0%";
+    $("dmStatus").textContent="Inaandaa scene prompts kutoka kwenye story yako na kutuma kwa AI video engine...";
+    try{
+      const headers=await movieAuthHeaders();
+      const scenes=state.scenes.slice(0,6).map((scene,i)=>({prompt:makeVideoScenePrompt(scene,i),seconds:3}));
+      const response=await fetch("/api/movie",{method:"POST",headers,body:JSON.stringify({title:($("dmIdea").value.trim().slice(0,150)||"DRIPSCALLION 2D Story"),scenes})});
+      const data=await response.json().catch(()=>({}));
+      if(!response.ok)throw new Error(data.error||"AI video request failed ("+response.status+").");
+      state.movieId=data.movieId;
+      if(!state.movieId)throw new Error("AI engine haikurudisha movie job ID.");
+      state.moviePolling=true;
+      $("dmStatus").textContent="AI job imekubaliwa. Provider: "+(data.provider||"AI video")+". Ina-render scene moja baada ya nyingine.";
+      await checkMovieStatus();
+    }catch(err){
+      state.moviePolling=false;$("dmRenderAI").disabled=false;
+      $("dmStatus").textContent="AI video haijaanza: "+(err.message||err);
+    }
   });
   $("dmPlay").addEventListener("click",()=>{if(state.elapsed>=state.duration)state.elapsed=0;play();});
   $("dmPause").addEventListener("click",pause);
