@@ -42,7 +42,7 @@
   overlay.id = "dripsMovieOverlay";
   overlay.innerHTML = `
     <section class="dm-panel" role="dialog" aria-modal="true" aria-label="DRIPSCALLION Movie Studio">
-      <div class="dm-head"><div><h2>🎬 DRIPSCALLION AI MOVIE STUDIO</h2><p>Story → hand-drawn 2D characters → continuous action animation.</p></div><button class="dm-close" id="dmClose" type="button">✕</button></div>
+      <div class="dm-head"><div><h2>🎞️ DRIPSCALLION AI — 2D ANIMATION STUDIO</h2><p>2D hand-drawn style · moving characters · action-led storytelling.</p></div><button class="dm-close" id="dmClose" type="button">✕</button></div>
       <div class="dm-grid">
         <div class="dm-field full"><label for="dmIdea">MOVIE IDEA / STORY</label><textarea id="dmIdea" placeholder="Describe the movie you want to create..."></textarea></div>
         <div class="dm-field"><label for="dmGenre">GENRE</label><select id="dmGenre"><option>Action adventure</option><option>Drama</option><option>Science fiction</option><option>Fantasy</option><option>Comedy</option><option>Thriller / mystery</option><option>Documentary</option></select></div>
@@ -68,15 +68,15 @@
       <div class="dm-actions">
         <button class="dm-btn dm-primary" id="dmGenerate" type="button">1. Create screenplay</button>
         <button class="dm-btn" id="dmFrames" type="button" disabled>2. Prepare video scenes (text only)</button>
-        <button class="dm-btn" id="dmVideo" type="button" disabled>3. Generate scene video clips (free GPU)</button>
+        <button class="dm-btn" id="dmVideo" type="button" disabled>3. Generate 2D scene clips (free shared GPU)</button>
         <button class="dm-btn" id="dmSave" type="button" disabled>Save project</button>
         <button class="dm-btn" id="dmDownload" type="button" disabled>Download screenplay</button>
       </div>
       <div class="dm-status" id="dmStatus" aria-live="polite"></div>
       <div class="dm-output" id="dmOutput">
         <h3>2D animation story & action plan</h3><div class="dm-result" id="dmResult"></div>
-        <h3 style="margin-top:16px">2D animated action scenes</h3><div class="dm-scenes" id="dmScenes"></div>
-        <div class="dm-note">2D-only mode. Scene preparation creates action instructions; actual continuous video rendering still depends on an available video renderer. No live-action or photorealistic movie mode is offered here.</div>
+        <h3 style="margin-top:16px">2D animated scene clips</h3><div class="dm-scenes" id="dmScenes"></div>
+        <div class="dm-note">2D-only mode. The free preview can render up to 6 short 2D scene clips (3 seconds each) using the shared video queue. It is not yet a complete 60-minute assembled film. No live-action or 3D mode is offered here.</div>
       </div>
       <div style="margin-top:18px;border-top:1px solid #2b3450;padding-top:12px"><h3 style="font-size:13px">Saved projects on this device</h3><div class="dm-projects" id="dmProjects"></div></div>
     </section>`;
@@ -253,8 +253,8 @@ Do not include spoken dialogue. Give a complete visual ending. Do not claim vide
         for(let i=0;i<source.length;i+=chunkSize)sections.push(source.slice(i,i+chunkSize).join("\n"));
       }
       if(!sections.length)throw new Error("Screenplay haina scene/action text ya kutosha. Tengeneza screenplay kwanza.");
-      if(sections.length>120)throw new Error("Screenplay ina scenes zaidi ya 120. Gawa screenplay katika sehemu zisizozidi 120 kwa render moja.");
-      // Render only real screenplay scenes. Never duplicate the last scene to pad a fixed count.
+      if(sections.length>6)throw new Error("Free 2D preview inaruhusu hadi scenes 6 kwa movie moja. Punguza screenplay scenes au tumia sehemu ya kwanza.");
+      // The current free LTX queue supports at most six scenes per movie request.
       const selected=sections;
       const look="Traditional hand-drawn 2D animation";
       const style=look.toLowerCase().includes("2d")
@@ -262,7 +262,7 @@ Do not include spoken dialogue. Give a complete visual ending. Do not claim vide
         :"Cinematic 3D animated video, original consistent 3D characters, detailed modeled environment, expressive natural acting, coherent body mechanics, cloth and hair motion, cinematic lighting.";
       frames=selected.map((part,i)=>{
         const clean=part.replace(/\s+/g," ").trim().slice(0,3900);
-        const prompt="Generate a continuous 6-second TEXT-TO-VIDEO scene directly from this screenplay excerpt. "+style+" Show continuous visible 2D character action throughout the clip, not a still image, slideshow or montage. Preserve character identity, wardrobe, props, location and story continuity. Animate clear body movement, facial reactions, animal motion, environmental motion and cinematic 2D camera movement. No dialogue, narration, captions or written text.\nSCREENPLAY EXCERPT: "+clean;
+        const prompt="Generate a continuous 3-second TEXT-TO-VIDEO scene directly from this screenplay excerpt. "+style+" Show continuous visible 2D character action throughout the clip, not a still image, slideshow or montage. Preserve character identity, wardrobe, props, location and story continuity. Animate clear body movement, facial reactions, animal motion, environmental motion and cinematic 2D camera movement. No dialogue, narration, captions or written text.\nSCREENPLAY EXCERPT: "+clean;
         return {sceneId:"scene_"+String(i+1).padStart(3,"0"),title:"Scene "+(i+1),prompt,sourceExcerpt:clean,characterIds:[],audioCues:{}};
       });
       renderFrames();
@@ -341,7 +341,7 @@ Do not include spoken dialogue. Give a complete visual ending. Do not claim vide
     }
     throw new Error("Movie rendering is still running. Check the movie job status later.");
   }
-  $("dmVideo").textContent="3. Generate scene video clips (free GPU)";
+  $("dmVideo").textContent="3. Generate 2D scene clips (free shared GPU)";
   $("dmVideo").addEventListener("click",async()=>{
     if(!frames.length||busy)return;
     busy=true;$("dmVideo").disabled=true;$("dmFrames").disabled=true;
