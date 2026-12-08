@@ -912,12 +912,14 @@ export default {
           }];
         }
 
-        messages.unshift({ role: "system", content: ownerContext });
+        // Keep all trusted instructions in ONE system message. Some chat templates
+        // do not reliably preserve multiple system messages in sequence.
+        const trustedSystemPrompt = SYSTEM_PROMPT + "\n\nAUTHENTICATED ACCOUNT AUTHORITY:\n" + ownerContext;
         const result = await env.AI.run(CHAT_MODEL, {
           messages: [
             {
               role: "system",
-              content: SYSTEM_PROMPT
+              content: trustedSystemPrompt
             },
             ...messages
           ],
