@@ -51,13 +51,6 @@
         <button class="tool-button" id="pdfToolButton" type="button"><span class="tool-icon">▤</span><span><strong>Study PDF</strong><small>Create a study document</small></span></button>
         <div class="tools-menu-divider"></div>
         <button class="tool-button" id="creationsButton" type="button"><span class="tool-icon">▣</span><span><strong>My creations</strong><small>View and download saved images</small></span></button>
-        <button class="tool-button" id="movieStudioButton" type="button">
-  <span class="tool-icon">🎬</span>
-  <span>
-    <strong>Movie Studio</strong>
-    <small>Create complete cinematic movies</small>
-  </span>
-</button>
         <input id="fileInput" type="file" hidden multiple accept="image/jpeg,image/png,image/webp,.pdf,.docx,.txt,.md,.csv,.xlsx,.xls,.xlsm,.xlsb,.et,.odt,.ods,.html,.htm,.xml,.numbers">
       </div>
       <div class="photo-mode-panel" id="photoModePanel">
@@ -387,6 +380,5 @@ startApp();
 if("serviceWorker"in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("/service-worker.js").then(()=>console.log("DRIPSCALLION AI service worker ready")).catch(e=>console.error("Service worker registration failed:",e)));
 </script>
   <script src="/photo-command-library.js?v=20261206-1" defer></script>
-  <script src="/movie-studio.js?v=20261208-orchestrator1" defer></script>
 </body>
 </html>
