@@ -165,9 +165,10 @@
   $("dmCreate").addEventListener("click",()=>{
     const idea=$("dmIdea").value.trim();if(!idea){$("dmStatus").textContent="Andika story idea kwanza.";return;}
     pause();state.duration=Number($("dmDuration").value)||300;state.elapsed=0;state.start=0;
-    state.scenes=makeScenes(idea,$("dmSetting").value,$("dmGenre").value);state.created=true;state.movieId="";$("dmAIResults").innerHTML="";$("dmRenderAI").disabled=false;
-    draw(0);$("dmPlay").disabled=false;$("dmPause").disabled=true;$("dmExport").disabled=false;
-    $("dmStatus").textContent="Story imegawanywa hadi scenes 6. Preview ni ya browser; Generate AI 2D video hutuma kila scene kwa injini ya video ya AI (GPU ya bure yenye foleni/limit).";
+    state.scenes=makeScenes(idea,$("dmSetting").value,$("dmGenre").value);state.created=true;state.movieId="";$("dmAIResults").innerHTML="";
+    $("dmPlay").disabled=true;$("dmPause").disabled=true;$("dmExport").disabled=true;$("dmRenderAI").disabled=false;
+    ctx.fillStyle="#080d1a";ctx.fillRect(0,0,W,H);ctx.fillStyle="#f4f0ff";ctx.textAlign="center";ctx.font="bold 24px Inter,Arial";ctx.fillText("YOUR STORY IS READY FOR AI ANIMATION",W/2,245);ctx.font="15px Inter,Arial";ctx.fillStyle="#b8c2df";ctx.fillText(state.scenes.length+" story scenes · AI will animate the written actions",W/2,282);ctx.textAlign="left";
+    startAIGeneration();
   });
   async function movieAuthHeaders(){
     if(typeof supabaseClient==="undefined")throw new Error("Ingia kwenye akaunti yako kwanza ili kutumia AI video.");
@@ -209,7 +210,7 @@
     $("dmStatus").textContent="AI video inatengenezwa: "+(data.completed_scenes||0)+"/"+(data.total_scenes||state.scenes.length)+" scenes. GPU queue inaweza kuchukua muda.";
     window.setTimeout(()=>checkMovieStatus().catch(err=>{state.moviePolling=false;$("dmRenderAI").disabled=false;$("dmStatus").textContent="Status check: "+err.message;}),12000);
   }
-  $("dmRenderAI").addEventListener("click",async()=>{
+  async function startAIGeneration(){
     if(!state.created||state.moviePolling)return;
     $("dmRenderAI").disabled=true;$("dmAIResults").innerHTML="";$("dmProgress").style.width="0%";
     $("dmStatus").textContent="Inaandaa scene prompts kutoka kwenye story yako na kutuma kwa AI video engine...";
@@ -228,7 +229,8 @@
       state.moviePolling=false;$("dmRenderAI").disabled=false;
       $("dmStatus").textContent="AI video haijaanza: "+(err.message||err);
     }
-  });
+  }
+  $("dmRenderAI").addEventListener("click",startAIGeneration);
   $("dmPlay").addEventListener("click",()=>{if(state.elapsed>=state.duration)state.elapsed=0;play();});
   $("dmPause").addEventListener("click",pause);
   $("dmExport").addEventListener("click",async()=>{
